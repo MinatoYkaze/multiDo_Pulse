@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +10,7 @@ import 'core/router/app_router.dart';
 import 'core/storage/offline_cache.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'features/auth/presentation/auth_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,11 +34,47 @@ Future<void> main() async {
   ));
 }
 
-class ObsidianApp extends ConsumerWidget {
+class ObsidianApp extends ConsumerStatefulWidget {
   const ObsidianApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ObsidianApp> createState() => _ObsidianAppState();
+}
+
+class _ObsidianAppState extends ConsumerState<ObsidianApp> {
+  StreamSubscription<Uri>? _linkSub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) {
+      _initNativeAuthLinks();
+    }
+  }
+
+  Future<void> _initNativeAuthLinks() async {
+    final appLinks = AppLinks();
+    try {
+      final initial = await appLinks.getInitialLink();
+      if (initial != null && mounted) {
+        unawaited(
+            ref.read(authControllerProvider.notifier).handleNativeAuthUri(initial));
+      }
+    } catch (_) {}
+    _linkSub = appLinks.uriLinkStream.listen((uri) {
+      if (!mounted) return;
+      unawaited(ref.read(authControllerProvider.notifier).handleNativeAuthUri(uri));
+    });
+  }
+
+  @override
+  void dispose() {
+    _linkSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final variant = ref.watch(prefsProvider.select((s) => s.variant));
     final isDark = ref.watch(prefsProvider.select((s) => s.isDarkMode));
     return MaterialApp.router(

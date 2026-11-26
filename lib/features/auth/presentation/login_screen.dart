@@ -86,6 +86,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
+    final nativeBusy = ref.watch(nativeAuthBusyProvider);
+    final nativeError = ref.watch(nativeAuthErrorProvider);
+    final busy = _busy || nativeBusy;
+    final error = nativeError ?? _error;
     return Scaffold(
       body: Stack(children: [
         // ambient neon bloom
@@ -137,10 +141,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         style: t.bodyMedium?.copyWith(color: p.textMuted),
                       ),
                       const SizedBox(height: 48),
-                      _GoogleButton(busy: _busy, onTap: _busy ? null : _google),
+                      _GoogleButton(busy: busy, onTap: busy ? null : _google),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 200),
-                        child: _error == null
+                        child: error == null
                             ? const SizedBox(width: double.infinity)
                             : Container(
                                 width: double.infinity,
@@ -152,7 +156,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   borderRadius:
                                       BorderRadius.circular(p.controlRadius),
                                 ),
-                                child: Text(_error!,
+                                child: Text(error,
                                     style: t.bodySmall
                                         ?.copyWith(color: p.warning)),
                               ),

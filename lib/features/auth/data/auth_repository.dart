@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/models/models.dart';
 import '../../../core/network/api_client.dart';
@@ -78,8 +77,8 @@ class AuthRepository {
 
   /// Full Google OAuth sign-in.
   /// On web: redirects current window to Google OAuth endpoint.
-  /// On mobile: opens the Render backend /auth/google/login in a Custom Tab,
-  /// waits for the obsidiantodo:// callback, then extracts tokens.
+  /// On mobile: opens the Render backend /auth/google/native/login in the
+  /// external browser; completion arrives via `multido://auth/callback?code=...`.
   Future<UserPost?> signInWithGoogle() async {
     if (kIsWeb) {
       final origin = Uri.base.origin;
@@ -90,53 +89,50 @@ class AuthRepository {
       return null;
     }
 
-    return _signInWithGoogleBrowser();
+    final uri = Uri.parse('${Api.baseUrl}${Api.googleNativeLogin}');
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched) {
+      throw const ApiException('Unable to open browser for Google sign-in.');
+    }
+    return null;
   }
 
-  /// Browser-based OAuth via Render backend using Custom Tabs / FlutterWebAuth2.
-  Future<UserPost?> _signInWithGoogleBrowser() async {
-    final url = Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
-      'redirect_url': '${Api.callbackScheme}://auth',
-    });
-
-    final String result;
-    try {
-      result = await FlutterWebAuth2.authenticate(
-        url: url.toString(),
-        callbackUrlScheme: Api.callbackScheme,
-      );
-    } catch (e) {
-      if (e.toString().toLowerCase().contains('cancel')) {
-        throw const ApiException('Sign-in was cancelled.');
+  /// Parses a deep link URI if it matches `multido://auth/callback`.
+  /// Normalizes query parameter keys to tolerate leading whitespace in
+  /// `? code=...` or `? error=...` redirects.
+  static ({String? code, String? error})? extractNativeAuthCallback(Uri uri) {
+    if (uri.scheme != Api.nativeCallbackScheme ||
+        uri.host != Api.nativeCallbackHost ||
+        uri.path != Api.nativeCallbackPath) {
+      return null;
+    }
+    final params = <String, String>{};
+    for (final entry in uri.queryParameters.entries) {
+      final key = entry.key.trim();
+      if (key.isNotEmpty) {
+        params[key] = entry.value.trim();
       }
-      throw ApiException('Authentication error: $e');
     }
+    final code = params['code'];
+    final error = params['error'];
+    return (
+      code: (code == null || code.isEmpty) ? null : code,
+      error: (error == null || error.isEmpty) ? null : error,
+    );
+  }
 
-    final uri = Uri.parse(result);
-    final params = <String, String>{...uri.queryParameters};
-    if (uri.fragment.isNotEmpty) {
-      try {
-        params.addAll(Uri.splitQueryString(uri.fragment));
-      } catch (_) {}
-    }
-
-    var access = params['access_token'] ?? params['token'];
-    var refresh = params['refresh_token'];
-
-    if (access == null && params['code'] != null) {
-      final data = await _api.get<Map<String, dynamic>>(
-        Api.googleCallback,
-        query: {'code': params['code'], 'state': params['state']}
-          ..removeWhere((_, v) => v == null),
-        parse: (d) => Map<String, dynamic>.from(d as Map),
-      );
-      access = (data['access_token'] ?? data['token']) as String?;
-      refresh = data['refresh_token'] as String?;
-    }
-
-    if (access == null) {
-      throw ApiException(
-          params['error'] ?? 'Sign-in failed: no token returned by server.');
+  /// Exchanges a short-lived single-use native login code for JWT tokens,
+  /// stores them securely, and loads the user profile.
+  Future<UserPost> exchangeNativeCode(String code) async {
+    final data = await _api.post<Map<String, dynamic>>(
+      Api.googleNativeExchange,
+      body: {'code': code},
+      parse: (d) => Map<String, dynamic>.from(d as Map),
+    );
+    final access = (data['access_token'] ?? data['token']) as String?;
+    final refresh = data['refresh_token'] as String?;
+    if (access == null || access.isEmpty) {
+      throw const ApiException('Sign-in failed: no access token returned by server.');
     }
     return signInWithTokens(access: access, refresh: refresh);
   }

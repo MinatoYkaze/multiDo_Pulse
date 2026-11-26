@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../network/api_endpoints.dart';
 import '../../features/ai/presentation/ai_chat_screen.dart';
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
@@ -60,7 +61,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       } else if (path != Routes.today && path != '/') {
         f = s.uri.toString();
       }
-      if (f == null || f.startsWith(Routes.login) || f.startsWith(Routes.splash)) {
+      if (f == null ||
+          f.startsWith(Routes.login) ||
+          f.startsWith(Routes.splash) ||
+          f.startsWith(Api.nativeCallbackPath)) {
         return null;
       }
       return f;
@@ -77,7 +81,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     if (auth.valueOrNull == null) {
       return isLogin ? null : withFrom(Routes.login);
     }
-    if (isSplash || isLogin || path == '/') return from() ?? Routes.today;
+    if (isSplash || isLogin || path == '/' || path == Api.nativeCallbackPath) {
+      return from() ?? Routes.today;
+    }
     return null;
   }
 

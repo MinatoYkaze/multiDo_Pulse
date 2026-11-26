@@ -10,6 +10,12 @@ class Api {
   /// (e.g. obsidiantodo://auth?access_token=...&refresh_token=...).
   static const callbackScheme = 'obsidiantodo';
 
+  /// Native Android/mobile OAuth callback deep link:
+  /// multido://auth/callback?code=...
+  static const nativeCallbackScheme = 'multido';
+  static const nativeCallbackHost = 'auth';
+  static const nativeCallbackPath = '/callback';
+
   /// Secret key for developer access without regular sign-in.
   /// Can be overridden at launch: --dart-define=DEV_SECRET_KEY=...
   static const devSecretKey =
@@ -23,6 +29,10 @@ class Api {
   // Auth
   static const googleLogin = '/auth/google/login';
   static const googleCallback = '/auth/google/callback';
+  static const googleNativeLogin = '/auth/google/native/login';
+  static const googleNativeCallback = '/auth/google/native/callback';
+  // Matches the deployed FastAPI route `/auth/google.native/exhange`.
+  static const googleNativeExchange = '/auth/google.native/exhange';
   static const refresh = '/auth/refresh';
   static const me = '/auth/me';
   static const logout = '/auth/Logout'; // capital L, as in the spec
