@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/models.dart';
 import '../../../core/network/api_exception.dart';
 import '../../groups/data/ai_repository.dart';
+import '../../groups/presentation/groups_providers.dart';
+import '../../tasks/presentation/tasks_controller.dart';
 
 class ChatMessage {
   final String id;
@@ -210,6 +213,9 @@ class AIController extends StateNotifier<AIState> {
         pendingApproval: res.approval,
         clearFailedMessage: true,
       );
+      if (!res.isPendingApproval) {
+        unawaited(_resyncData());
+      }
     } catch (e) {
       final apiErr = ApiException.from(e);
       final is429 = apiErr.statusCode == 429 ||
@@ -304,6 +310,9 @@ class AIController extends StateNotifier<AIState> {
         isLoading: false,
         pendingApproval: res.approval,
       );
+      if (accept && !res.isPendingApproval) {
+        unawaited(_resyncData());
+      }
     } catch (e) {
       final apiErr = ApiException.from(e);
       state = state.copyWith(
@@ -319,6 +328,15 @@ class AIController extends StateNotifier<AIState> {
         ],
       );
     }
+  }
+
+  Future<void> _resyncData() async {
+    try {
+      await _ref.read(tasksControllerProvider.notifier).refresh();
+    } catch (_) {}
+    try {
+      await _ref.read(groupsControllerProvider.notifier).reload();
+    } catch (_) {}
   }
 }
 

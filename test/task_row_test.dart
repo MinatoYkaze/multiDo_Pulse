@@ -9,7 +9,7 @@ import 'package:obsidian_todo/features/tasks/presentation/widgets/task_row.dart'
 void main() {
   testWidgets('TaskRow taps AnimatedCheck calls onToggle', (tester) async {
     bool toggled = false;
-    final task = Tasks(id: 1, title: 'Test Task', isCompleted: false);
+    const task = Tasks(id: 1, title: 'Test Task', isCompleted: false);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -43,7 +43,7 @@ void main() {
 
   testWidgets('TaskRow swipes and taps Done calls onToggle', (tester) async {
     bool toggled = false;
-    final task = Tasks(id: 1, title: 'Test Task', isCompleted: false);
+    const task = Tasks(id: 1, title: 'Test Task', isCompleted: false);
 
     await tester.pumpWidget(
       MaterialApp(

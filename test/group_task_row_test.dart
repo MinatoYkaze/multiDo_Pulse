@@ -9,7 +9,7 @@ import 'package:obsidian_todo/features/tasks/presentation/widgets/animated_check
 void main() {
   testWidgets('GroupTaskRow taps AnimatedCheck calls onToggle', (tester) async {
     bool toggled = false;
-    final task = GroupTaskResponse(
+    const task = GroupTaskResponse(
       id: 1,
       groupId: 1,
       title: 'Group Task',
@@ -48,7 +48,7 @@ void main() {
 
   testWidgets('GroupTaskRow swipes and taps Done calls onToggle', (tester) async {
     bool toggled = false;
-    final task = GroupTaskResponse(
+    const task = GroupTaskResponse(
       id: 1,
       groupId: 1,
       title: 'Group Task',

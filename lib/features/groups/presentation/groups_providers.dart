@@ -16,6 +16,9 @@ class GroupsController extends AsyncNotifier<List<Group>> {
 
   @override
   Future<List<Group>> build() async {
+    final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
+    if (uid == null) return const <Group>[];
+
     final cached = _cache.getGroups();
     if (cached.isNotEmpty) {
       state = AsyncData(cached);
@@ -24,7 +27,7 @@ class GroupsController extends AsyncNotifier<List<Group>> {
       final fresh = await _repo.groups();
       await _cache.saveGroups(fresh);
       return fresh;
-    } catch (e, s) {
+    } catch (_) {
       if (cached.isNotEmpty) return cached;
       rethrow;
     }
@@ -37,6 +40,7 @@ class GroupsController extends AsyncNotifier<List<Group>> {
       await _cache.saveGroups(fresh);
     } catch (e, s) {
       if (!state.hasValue) state = AsyncError(e, s);
+      rethrow;
     }
   }
 
@@ -78,6 +82,29 @@ class GroupsController extends AsyncNotifier<List<Group>> {
     }
   }
 
+  /// Synchronizes a workspace's task count badges locally when tasks inside
+  /// [groupId] change, keeping ProjectsScreen accurate with zero extra calls.
+  void syncGroupTaskStats(int groupId, {required int total, required int done}) {
+    final list = _cur;
+    final idx = list.indexWhere((g) => g.id == groupId);
+    if (idx < 0) return;
+    final g = list[idx];
+    if (g.taskCount == total && g.completedTaskCount == done) return;
+    final updated = [...list]
+      ..[idx] = Group(
+        id: g.id,
+        name: g.name,
+        description: g.description,
+        ownerId: g.ownerId,
+        createdAt: g.createdAt,
+        memberCount: g.memberCount,
+        taskCount: total,
+        completedTaskCount: done,
+      );
+    state = AsyncData(updated);
+    _cache.saveGroups(updated);
+  }
+
   /// Deletes on the server first, then drops it locally.
   Future<void> remove(int id) async {
     await _repo.delete(id);
@@ -116,10 +143,11 @@ final groupDetailProvider =
 class PinnedGroups extends Notifier<Set<int>> {
   static const _k = 'pinned_groups';
   @override
-  Set<int> build() => (ref.read(sharedPrefsProvider).getStringList(_k) ?? const [])
-      .map(int.tryParse)
-      .whereType<int>()
-      .toSet();
+  Set<int> build() =>
+      (ref.read(sharedPrefsProvider).getStringList(_k) ?? const [])
+          .map(int.tryParse)
+          .whereType<int>()
+          .toSet();
 
   void toggle(int id) {
     final next = {...state};
@@ -142,9 +170,24 @@ class GroupTasksController
   OfflineCache get _cache => ref.read(offlineCacheProvider);
   List<GroupTaskResponse> get _cur => state.valueOrNull ?? const [];
   DateTime lastSync = DateTime.now();
+  final Map<int, int> _versions = {};
+
+  void _syncParentGroupStats(List<GroupTaskResponse> tasks) {
+    try {
+      final done = tasks.where((t) => t.isCompleted).length;
+      ref.read(groupsControllerProvider.notifier).syncGroupTaskStats(
+            arg,
+            total: tasks.length,
+            done: done,
+          );
+    } catch (_) {}
+  }
 
   @override
   Future<List<GroupTaskResponse>> build(int arg) async {
+    final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
+    if (uid == null) return const <GroupTaskResponse>[];
+
     final cached = _cache.getGroupTasks(arg);
     if (cached.isNotEmpty) {
       state = AsyncData(cached);
@@ -153,8 +196,9 @@ class GroupTasksController
       final r = await _repo.tasks(arg);
       lastSync = DateTime.now();
       await _cache.saveGroupTasks(arg, r);
+      _syncParentGroupStats(r);
       return r;
-    } catch (e, s) {
+    } catch (_) {
       if (cached.isNotEmpty) return cached;
       rethrow;
     }
@@ -168,9 +212,11 @@ class GroupTasksController
       state = AsyncData(fresh);
       lastSync = DateTime.now();
       await _cache.saveGroupTasks(arg, fresh);
+      _syncParentGroupStats(fresh);
       _refreshMine();
     } catch (e, s) {
       if (!state.hasValue) state = AsyncError(e, s);
+      rethrow;
     }
   }
 
@@ -178,12 +224,13 @@ class GroupTasksController
     final updated = [for (final x in _cur) x.id == t.id ? t : x];
     state = AsyncData(updated);
     _cache.saveGroupTasks(arg, updated);
+    _syncParentGroupStats(updated);
   }
 
   void patchTask(GroupTaskResponse t) => _patch(t);
 
   Future<void> add(GroupTasksCreate b) async {
-    final tempId = -DateTime.now().millisecondsSinceEpoch;
+    final tempId = -DateTime.now().microsecondsSinceEpoch;
     final local = GroupTaskResponse(
       id: tempId,
       groupId: arg,
@@ -196,10 +243,11 @@ class GroupTasksController
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
-    final next = [local, ..._cur];
+    final before = _cur;
+    final next = [local, ...before];
     state = AsyncData(next);
     await _cache.saveGroupTasks(arg, next);
-    _refreshMine();
+    _syncParentGroupStats(next);
 
     try {
       final t = await _repo.createTask(arg, b);
@@ -208,24 +256,51 @@ class GroupTasksController
         final replaced = cur.map((x) => x.id == tempId ? t : x).toList();
         state = AsyncData(replaced);
         await _cache.saveGroupTasks(arg, replaced);
+        _syncParentGroupStats(replaced);
         _refreshMine();
+      } else {
+        await reload();
       }
-    } catch (_) {}
+    } catch (_) {
+      state = AsyncData(before);
+      await _cache.saveGroupTasks(arg, before);
+      _syncParentGroupStats(before);
+      rethrow;
+    }
   }
 
   Future<void> toggle(GroupTaskResponse t) async {
+    if (t.id < 0) return;
     final next = t.copyWith(isCompleted: !t.isCompleted);
+    final version = (_versions[t.id] ?? 0) + 1;
+    _versions[t.id] = version;
     _patch(next);
     try {
       final log = ref.read(activityLogProvider.notifier);
-      next.isCompleted ? log.logDone('g:$arg:${t.id}') : log.undo('g:$arg:${t.id}');
+      next.isCompleted
+          ? log.logDone('g:$arg:${t.id}')
+          : log.undo('g:$arg:${t.id}');
     } catch (_) {}
-    if (t.id < 0) return;
+
     try {
-      final saved = await _repo.updateTask(arg, t.id, GroupTaskUpdate(isCompleted: next.isCompleted));
-      if (saved != null) _patch(saved.copyWith(subtasks: t.subtasks));
+      final saved = await _repo.updateTask(
+          arg, t.id, GroupTaskUpdate(isCompleted: next.isCompleted));
+      if (saved != null && _versions[t.id] == version) {
+        _patch(saved.copyWith(subtasks: next.subtasks));
+      }
       _refreshMine();
-    } catch (_) {}
+    } catch (_) {
+      if (_versions[t.id] == version) {
+        _patch(t);
+        try {
+          final log = ref.read(activityLogProvider.notifier);
+          t.isCompleted
+              ? log.logDone('g:$arg:${t.id}')
+              : log.undo('g:$arg:${t.id}');
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   Future<void> edit(GroupTaskResponse t, GroupTaskUpdate b) async {
@@ -244,13 +319,19 @@ class GroupTasksController
       updatedAt: DateTime.now(),
       subtasks: t.subtasks,
     );
+    final version = (_versions[t.id] ?? 0) + 1;
+    _versions[t.id] = version;
     _patch(applied);
     try {
       final server = await _repo.updateTask(arg, t.id, b);
-      if (server != null) _patch(server);
+      if (server != null && _versions[t.id] == version) {
+        _patch(server.copyWith(subtasks: applied.subtasks));
+      }
       _refreshMine();
     } catch (_) {
-      _patch(t);
+      if (_versions[t.id] == version) {
+        _patch(t);
+      }
       rethrow;
     }
   }
@@ -260,11 +341,17 @@ class GroupTasksController
     final updated = old.where((x) => x.id != t.id).toList();
     state = AsyncData(updated);
     await _cache.saveGroupTasks(arg, updated);
-    _refreshMine();
+    _syncParentGroupStats(updated);
     if (t.id < 0) return;
     try {
       await _repo.deleteTask(arg, t.id);
-    } catch (_) {}
+      _refreshMine();
+    } catch (_) {
+      state = AsyncData(old);
+      await _cache.saveGroupTasks(arg, old);
+      _syncParentGroupStats(old);
+      rethrow;
+    }
   }
 }
 
@@ -273,8 +360,8 @@ final groupTasksProvider = AsyncNotifierProvider.family<GroupTasksController,
 
 /// GET /groups/{id}/my-tasks
 final myGroupTasksProvider = FutureProvider.autoDispose
-    .family<List<GroupTaskResponse>, int>((ref, g) =>
-        ref.read(groupsRepositoryProvider).myTasks(g));
+    .family<List<GroupTaskResponse>, int>(
+        (ref, g) => ref.read(groupsRepositoryProvider).myTasks(g));
 
 class GroupStats {
   const GroupStats(this.total, this.done, this.critical);
@@ -319,7 +406,9 @@ class GroupSubtasksController extends AutoDisposeFamilyAsyncNotifier<
       if (tasks != null) {
         final t = tasks.firstWhereOrNull((x) => x.id == arg.taskId);
         if (t != null) {
-          ref.read(groupTasksProvider(arg.groupId).notifier).patchTask(t.copyWith(subtasks: subs));
+          ref
+              .read(groupTasksProvider(arg.groupId).notifier)
+              .patchTask(t.copyWith(subtasks: subs));
         }
       }
     } catch (_) {}
@@ -364,7 +453,8 @@ class GroupSubtasksController extends AutoDisposeFamilyAsyncNotifier<
     state = AsyncData(swapped);
     _syncParent(swapped);
     try {
-      await _repo.updateSubtask(arg.groupId, s.id, GroupSubtaskUpdate(title: title));
+      await _repo.updateSubtask(
+          arg.groupId, s.id, GroupSubtaskUpdate(title: title));
     } catch (_) {
       state = AsyncData(old);
       _syncParent(old);

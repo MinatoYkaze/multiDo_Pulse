@@ -18,14 +18,20 @@ class AuthController extends AsyncNotifier<UserPost?> {
 
   @override
   Future<UserPost?> build() async {
-    // The Dio interceptor bumps this when a refresh fails → force sign-out.
+    // The Dio interceptor bumps this only when refresh fails with 401/403.
     ref.listen<int>(sessionExpiredProvider, (_, __) {
       state = const AsyncData(null);
     });
     if (Api.devBypass) {
       return _repo.signInWithSecretKey(Api.devSecretKey);
     }
-    return _repo.restore();
+    return _repo.restore(
+      onProfileRefreshed: (fresh) {
+        if (state.valueOrNull != null) {
+          state = AsyncData(fresh);
+        }
+      },
+    );
   }
 
   Future<void> signInWithGoogle() async {
@@ -48,15 +54,13 @@ class AuthController extends AsyncNotifier<UserPost?> {
   /// Re-fetches GET /auth/me without flashing a loading state.
   Future<void> refreshProfile() async {
     try {
-      state = AsyncData(await _repo.fetchMe());
+      final fresh = await _repo.fetchMe();
+      state = AsyncData(fresh);
     } catch (_) {/* keep the cached profile */}
   }
 
   Future<void> logout() async {
     await _repo.logout();
-    try {
-      await ref.read(offlineCacheProvider).clearAll();
-    } catch (_) {}
     state = const AsyncData(null);
   }
 }

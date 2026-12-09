@@ -16,10 +16,15 @@ class AuthRepository {
 
   /// GET /auth/me
   Future<UserPost> fetchMe() async {
-    final user = await _api.get(Api.me, parse: (d) => ApiClient.obj(d, UserPost.fromJson));
+    final user =
+        await _api.get(Api.me, parse: (d) => ApiClient.obj(d, UserPost.fromJson));
+    await _cache.ensureOwner(_ownerKeyFor(user));
     await _cache.saveUser(user);
     return user;
   }
+
+  static String _ownerKeyFor(UserPost u) =>
+      (u.id != null && u.id!.isNotEmpty) ? 'id:${u.id}' : 'email:${u.email}';
 
   /// Default mock profile returned when accessing via developer secret key.
   static const devUser = UserPost(
@@ -30,35 +35,62 @@ class AuthRepository {
   );
 
   /// Called on cold start. Returns null when there is no valid session.
-  Future<UserPost?> restore() async {
+  ///
+  /// [onProfileRefreshed] is invoked when a background `/auth/me` refresh
+  /// succeeds after returning the cached user immediately.
+  Future<UserPost?> restore({
+    void Function(UserPost fresh)? onProfileRefreshed,
+  }) async {
     if (await _tokens.isDevSession) {
+      await _cache.ensureOwner(_ownerKeyFor(devUser));
       return devUser;
     }
-    // On web, cookies are stored in the browser directly; on mobile, tokens are in secure storage.
+
+    // On Web, check if OAuth redirected back with tokens in the URL.
+    if (kIsWeb) {
+      final qp = Uri.base.queryParameters;
+      final webAccess = qp['access_token'] ?? qp['token'];
+      final webRefresh = qp['refresh_token'];
+      if (webAccess != null && webAccess.isNotEmpty) {
+        try {
+          return await signInWithTokens(access: webAccess, refresh: webRefresh);
+        } catch (_) {}
+      }
+    }
+
+    // On mobile, tokens are stored in FlutterSecureStorage.
     if (!kIsWeb && !await _tokens.hasSession) return null;
 
-    // Check offline cache first: return immediately so app opens with ZERO spinner!
     final cachedUser = _cache.getUser();
     if (cachedUser != null) {
-      // In the background, refresh profile if online without blocking app launch
-      fetchMe().then((fresh) => _cache.saveUser(fresh)).catchError((_) {});
+      // Return cached profile immediately for 0-spinner launch, then validate
+      // in the background. AuthInterceptor handles refresh/session expiry on 401.
+      fetchMe().then((fresh) {
+        onProfileRefreshed?.call(fresh);
+      }).catchError((_) {});
       return cachedUser;
     }
 
     try {
-      final user = await fetchMe();
-      await _cache.saveUser(user);
-      return user;
+      return await fetchMe();
     } on ApiException catch (e) {
-      if (e.isUnauthorized) {
-        await _tokens.clear();
+      if (e.isUnauthorized && !await _tokens.hasSession) {
         await _cache.clearUser();
         return null;
       }
       final token = await _tokens.accessToken;
-      if (token != null) {
-        // We have a stored session token but were offline during initial launch
-        const fallback = UserPost(id: 'offline_user', email: 'offline@multido.local', name: 'Offline User');
+      if (token != null && token.isNotEmpty) {
+        // Offline or Render waking up during first launch with a valid token:
+        // recover user id/name from JWT claims when available so group/role
+        // checks still work instead of collapsing to 'offline_user'.
+        final claims = TokenStorage.decodeJwtPayload(token);
+        final jwtId = claims?['id']?.toString();
+        final jwtName = claims?['sub']?.toString();
+        final fallback = UserPost(
+          id: jwtId ?? 'offline_user',
+          email: 'offline@multido.local',
+          name: (jwtName != null && jwtName.isNotEmpty) ? jwtName : 'Offline User',
+        );
         await _cache.saveUser(fallback);
         return fallback;
       }
@@ -71,22 +103,22 @@ class AuthRepository {
     if (key.trim() != Api.devSecretKey) {
       throw const ApiException('Invalid developer secret key.');
     }
+    await _cache.ensureOwner(_ownerKeyFor(devUser));
     await _tokens.saveDevSession();
     await _cache.saveUser(devUser);
     return devUser;
   }
 
   /// Full Google OAuth sign-in.
-  /// On web: redirects current window to Google OAuth endpoint.
-  /// On mobile: opens the Render backend /auth/google/login in a Custom Tab,
-  /// waits for the obsidiantodo:// callback, then extracts tokens.
   Future<UserPost?> signInWithGoogle() async {
     if (kIsWeb) {
       final origin = Uri.base.origin;
-      final uri = Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
+      final uri =
+          Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
         'redirect_url': origin,
       });
-      await launchUrl(uri, mode: LaunchMode.platformDefault, webOnlyWindowName: '_self');
+      await launchUrl(uri,
+          mode: LaunchMode.platformDefault, webOnlyWindowName: '_self');
       return null;
     }
 
@@ -95,7 +127,8 @@ class AuthRepository {
 
   /// Browser-based OAuth via Render backend using Custom Tabs / FlutterWebAuth2.
   Future<UserPost?> _signInWithGoogleBrowser() async {
-    final url = Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
+    final url =
+        Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
       'redirect_url': '${Api.callbackScheme}://auth',
     });
 
@@ -146,9 +179,7 @@ class AuthRepository {
       {required String access, String? refresh}) async {
     await _tokens.save(access: access, refresh: refresh);
     try {
-      final user = await fetchMe();
-      await _cache.saveUser(user);
-      return user;
+      return await fetchMe();
     } catch (e) {
       await _tokens.clear();
       await _cache.clearUser();
@@ -167,7 +198,7 @@ class AuthRepository {
       // ignore: session is being discarded locally regardless
     } finally {
       await _tokens.clear();
-      await _cache.clearUser();
+      await _cache.clearAll();
     }
   }
 }

@@ -117,18 +117,18 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.history_rounded),
-            tooltip: 'Conversation History',
-            onPressed: () {},
-          ),
           Builder(
             builder: (ctx) => IconButton(
-              icon: Icon(Icons.add_comment_outlined, color: p.accent),
-              tooltip: 'New Chat',
-              onPressed: () =>
-                  ref.read(aiControllerProvider.notifier).newConversation(),
+              icon: const Icon(Icons.history_rounded),
+              tooltip: 'Conversation History',
+              onPressed: () => Scaffold.of(ctx).openDrawer(),
             ),
+          ),
+          IconButton(
+            icon: Icon(Icons.add_comment_outlined, color: p.accent),
+            tooltip: 'New Chat',
+            onPressed: () =>
+                ref.read(aiControllerProvider.notifier).newConversation(),
           ),
           const SizedBox(width: 8),
         ],

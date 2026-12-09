@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -60,27 +59,24 @@ class _GlassNavBar extends StatelessWidget {
     // When 0 (e.g. web/desktop), provide 12px bottom padding so items aren't pushed against the screen edge.
     final bottomPadding = bottomInset > 0 ? bottomInset + 4.0 : 12.0;
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          decoration: BoxDecoration(
-            color: p.base.withValues(alpha: 0.85),
-            border: Border(top: BorderSide(color: p.border.withValues(alpha: 0.6))),
-          ),
-          padding: EdgeInsets.only(top: 8, bottom: bottomPadding),
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: _NavButton(
-                    item: _items[i],
-                    selected: i == index,
-                    onTap: () => onTap(i),
-                  ),
+    return RepaintBoundary(
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.base.withValues(alpha: 0.96),
+          border: Border(top: BorderSide(color: p.border.withValues(alpha: 0.7))),
+        ),
+        padding: EdgeInsets.only(top: 8, bottom: bottomPadding),
+        child: Row(
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              Expanded(
+                child: _NavButton(
+                  item: _items[i],
+                  selected: i == index,
+                  onTap: () => onTap(i),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

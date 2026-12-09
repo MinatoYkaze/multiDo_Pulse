@@ -111,7 +111,7 @@ class ConversationDrawer extends ConsumerWidget {
                         title: Text(
                           item.title != null && item.title!.isNotEmpty
                               ? item.title!
-                              : 'Chat ${item.threadId.substring(0, 8)}',
+                              : 'Chat ${item.threadId.substring(0, item.threadId.length.clamp(0, 8))}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: t.bodyMedium?.copyWith(

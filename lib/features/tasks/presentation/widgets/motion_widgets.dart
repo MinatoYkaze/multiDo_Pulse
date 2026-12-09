@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// Animated strike-through: a 1.5px line sweeps across the title
-/// (`.strikethrough-text::after` in today_tasks_2). Single line only.
+/// Animated strike-through across single-line text without expensive
+/// `LayoutBuilder` or `TextPainter.layout()` calls during `build()`.
 class StrikeText extends StatelessWidget {
   const StrikeText(this.text,
       {super.key,
@@ -17,36 +16,44 @@ class StrikeText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      final tp = TextPainter(
-        text: TextSpan(text: text, style: style),
-        maxLines: 1,
-        ellipsis: '…',
-        textDirection: Directionality.of(context),
-      )..layout(maxWidth: c.maxWidth.isFinite ? c.maxWidth : 10000);
-      return Stack(children: [
-        AnimatedDefaultTextStyle(
-          style: style,
-          duration: const Duration(milliseconds: 300),
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-        Positioned(
-          left: 0,
-          top: tp.height * 0.52,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: struck ? 1.0 : 0.0),
-            duration: const Duration(milliseconds: 350),
-            curve: const Cubic(0.16, 1, 0.3, 1),
-            builder: (_, v, __) =>
-                Container(width: tp.width * v, height: 1.5, color: lineColor),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              AnimatedDefaultTextStyle(
+                style: style,
+                duration: const Duration(milliseconds: 220),
+                child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: struck ? 1.0 : 0.0),
+                    duration: const Duration(milliseconds: 260),
+                    curve: const Cubic(0.16, 1, 0.3, 1),
+                    builder: (_, v, __) => v <= 0.001
+                        ? const SizedBox.shrink()
+                        : FractionallySizedBox(
+                            widthFactor: v,
+                            child: Container(height: 1.5, color: lineColor),
+                          ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ]);
-    });
+      ],
+    );
   }
 }
 
-/// Staggered fade/slide/scale-in (`taskEntrance`: 14px, .98 → 1, 500ms).
+/// GPU-composited staggered entrance animation for the first visible items.
+/// Items beyond index 11 render immediately without allocating controllers.
 class Entrance extends StatefulWidget {
   const Entrance(
       {super.key,
@@ -63,45 +70,58 @@ class Entrance extends StatefulWidget {
 
 class _EntranceState extends State<Entrance>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 500));
+  AnimationController? _c;
+  Animation<double>? _fade;
+  Animation<Offset>? _slide;
   Timer? _timer;
+
+  bool get _shouldAnimate => widget.enabled && widget.index < 12;
 
   @override
   void initState() {
     super.initState();
-    if (!widget.enabled) {
-      _c.value = 1;
-      return;
-    }
-    final delay = 40 + 50 * math.min(widget.index, 10).toInt();
+    if (!_shouldAnimate) return;
+    final c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+    final curved = CurvedAnimation(
+      parent: c,
+      curve: const Cubic(0.16, 1, 0.3, 1),
+    );
+    _c = c;
+    _fade = curved;
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.04),
+      end: Offset.zero,
+    ).animate(curved);
+
+    final delay = 25 + 35 * widget.index;
     _timer = Timer(Duration(milliseconds: delay), () {
-      if (mounted) _c.forward();
+      if (mounted) c.forward();
     });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _c.dispose();
+    _c?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      child: widget.child,
-      builder: (_, child) {
-        final t = const Cubic(0.16, 1, 0.3, 1).transform(_c.value);
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, 14 * (1 - t)),
-            child: Transform.scale(scale: 0.98 + 0.02 * t, child: child),
-          ),
-        );
-      },
+    final fade = _fade;
+    final slide = _slide;
+    if (fade == null || slide == null) {
+      return widget.child;
+    }
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(
+        position: slide,
+        child: widget.child,
+      ),
     );
   }
 }

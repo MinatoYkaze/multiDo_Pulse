@@ -8,20 +8,19 @@ import 'token_storage.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((_) => TokenStorage());
 
-/// Emits whenever the session can no longer be refreshed. The router (Phase 2)
-/// listens to this to bounce the user to the login screen.
+/// Emits whenever the session can no longer be refreshed.
 final sessionExpiredProvider =
-    StateProvider<int>((_) => 0); // counter → every bump is an event
+    StateProvider<int>((_) => 0); // counter -> every bump is an event
 
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(BaseOptions(
     baseUrl: Api.baseUrl,
-    connectTimeout: const Duration(seconds: 30),
+    connectTimeout: const Duration(seconds: 25),
     sendTimeout: const Duration(seconds: 20),
     receiveTimeout: const Duration(seconds: 30),
     contentType: Headers.jsonContentType,
-    headers: {'Accept': 'application/json'},
-    extra: {'withCredentials': true},
+    headers: const {'Accept': 'application/json'},
+    extra: const {'withCredentials': true},
   ));
 
   dio.interceptors.add(AuthInterceptor(
@@ -31,14 +30,15 @@ final dioProvider = Provider<Dio>((ref) {
         ref.read(sessionExpiredProvider.notifier).state++,
   ));
 
-  dio.interceptors.add(const _NetworkTimingInterceptor());
+  if (kDebugMode) {
+    dio.interceptors.add(const _NetworkTimingInterceptor());
+  }
 
   return dio;
 });
 
-/// Interceptor that safely logs HTTP method, endpoint, status code, start time,
-/// elapsed duration, and DioExceptionType without logging sensitive tokens,
-/// passwords, or request bodies.
+/// Debug-only interceptor logging method, path, status, and latency without
+/// exposing tokens, passwords, or request payloads.
 class _NetworkTimingInterceptor extends Interceptor {
   const _NetworkTimingInterceptor();
 
@@ -47,8 +47,7 @@ class _NetworkTimingInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     options.extra[_kStartTimeKey] = DateTime.now().millisecondsSinceEpoch;
-    final nowIso = DateTime.now().toIso8601String();
-    debugPrint('[HTTP ->] ${options.method} ${options.path} started at $nowIso');
+    debugPrint('[HTTP ->] ${options.method} ${options.path}');
     handler.next(options);
   }
 
@@ -59,7 +58,7 @@ class _NetworkTimingInterceptor extends Interceptor {
         ? DateTime.now().millisecondsSinceEpoch - start
         : -1;
     debugPrint(
-        '[HTTP <-] ${response.requestOptions.method} ${response.requestOptions.path} completed with ${response.statusCode} in ${elapsed}ms');
+        '[HTTP <-] ${response.requestOptions.method} ${response.requestOptions.path} ${response.statusCode} (${elapsed}ms)');
     handler.next(response);
   }
 
@@ -70,7 +69,7 @@ class _NetworkTimingInterceptor extends Interceptor {
         ? DateTime.now().millisecondsSinceEpoch - start
         : -1;
     debugPrint(
-        '[HTTP !!] ${err.requestOptions.method} ${err.requestOptions.path} failed with ${err.type} (status: ${err.response?.statusCode}) after ${elapsed}ms: ${err.message}');
+        '[HTTP !!] ${err.requestOptions.method} ${err.requestOptions.path} ${err.type} status=${err.response?.statusCode} (${elapsed}ms)');
     handler.next(err);
   }
 }
@@ -220,7 +219,6 @@ class ApiClient {
     }
   }
 
-  // Parsing helpers
   static List<T> list<T>(dynamic data, T Function(Map<String, dynamic>) f) =>
       (data as List)
           .map((e) => f(Map<String, dynamic>.from(e as Map)))

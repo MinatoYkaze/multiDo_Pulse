@@ -28,8 +28,8 @@ class GroupRepository {
         parse: (d) => ApiClient.obj(d, Group.fromJson),
       );
 
-  /// PUT /groups/{id}
-  Future<Group> update(int id, UpdateGroup body) => _api.put(
+  /// PATCH /groups/{id}
+  Future<Group> update(int id, UpdateGroup body) => _api.patch(
         Api.group(id),
         body: body.toJson(),
         parse: (d) => ApiClient.obj(d, Group.fromJson),

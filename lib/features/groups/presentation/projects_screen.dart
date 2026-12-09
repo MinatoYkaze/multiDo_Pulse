@@ -145,10 +145,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 ),
               ),
               data: (all) {
-                // filter (stats-based; groups whose tasks haven't loaded count as active)
+                // Filter directly from group summary counts so Projects never
+                // fires N parallel GET /groups/{id}/tasks requests on open.
                 final shown = all.where((g) {
-                  final s = ref.watch(groupStatsProvider(g.id));
-                  final complete = s?.complete ?? false;
+                  final complete =
+                      g.taskCount > 0 && g.completedTaskCount >= g.taskCount;
                   return switch (filter) {
                     GroupFilter.all => true,
                     GroupFilter.active => !complete,
@@ -325,18 +326,16 @@ class _GroupCardState extends ConsumerState<_GroupCard>
     final p = context.palette;
     final t = Theme.of(context).textTheme;
     final g = widget.group;
-    final stats = ref.watch(groupStatsProvider(g.id));
-    final tasksAsync = ref.watch(groupTasksProvider(g.id));
-    final total = stats?.total ?? g.taskCount;
-    final done = stats?.done ?? g.completedTaskCount;
-    final progress = stats?.progress ?? g.progress;
-    final complete = stats?.complete ?? false;
+    final total = g.taskCount;
+    final done = g.completedTaskCount;
+    final progress = g.progress;
+    final complete = total > 0 && done >= total;
     final radius = BorderRadius.circular(p.isTerminal ? 4 : 20);
     final accent = complete ? p.accent : (progress > 0.5 ? p.accent : p.textPrimary.withValues(alpha: 0.4));
 
     final subtitleParts = <String>[
       if (g.description?.trim().isNotEmpty ?? false) g.description!.trim(),
-      if (stats != null || g.taskCount > 0) '$done of $total tasks' else if (tasksAsync.isLoading) 'Loading…' else 'No tasks yet',
+      if (total > 0) '$done of $total tasks' else 'No tasks yet',
     ];
 
     final card = Slidable(

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obsidian_todo/core/models/models.dart';
-import 'package:obsidian_todo/core/network/api_client.dart';
 import 'package:obsidian_todo/core/storage/offline_cache.dart';
 import 'package:obsidian_todo/features/auth/presentation/auth_controller.dart';
 import 'package:obsidian_todo/features/tasks/data/task_repository.dart';
@@ -9,7 +8,7 @@ import 'package:obsidian_todo/features/tasks/presentation/tasks_controller.dart'
 
 class MockTaskRepo implements TaskRepository {
   List<Tasks> tasks = [
-    Tasks(id: 1, title: 'Task 1', isCompleted: false),
+    const Tasks(id: 1, title: 'Task 1', isCompleted: false),
   ];
 
   @override

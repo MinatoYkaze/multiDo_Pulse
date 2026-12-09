@@ -3,6 +3,7 @@ import '../../../core/models/models.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/group_repository.dart';
 import '../data/invitation_repository.dart';
+import 'groups_providers.dart' as gp;
 
 // ---------------------------------------------------------------------------
 // Groups List Controller
@@ -366,6 +367,9 @@ class InvitationsController
     }
     if (status == InvitationStatus.accepted) {
       await ref.read(groupsControllerProvider.notifier).refresh();
+      try {
+        await ref.read(gp.groupsControllerProvider.notifier).reload();
+      } catch (_) {}
     }
     return updated;
   }
