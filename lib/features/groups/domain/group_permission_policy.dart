@@ -63,21 +63,21 @@ class GroupPermissionPolicy {
   /// Backend: `is_owner || is_assigned`.
   bool canEditTask(GroupTaskResponse task) {
     if (isOwner) return true;
-    return currentUserId != null && task.assignedTo == currentUserId;
+    return task.isAssignedTo(currentUserId);
   }
 
   /// Whether user can update task completion status.
   /// Backend: `is_owner || is_assigned`.
   bool canToggleTaskStatus(GroupTaskResponse task) {
     if (isOwner) return true;
-    return currentUserId != null && task.assignedTo == currentUserId;
+    return task.isAssignedTo(currentUserId);
   }
 
   /// Whether user can create subtasks on a task.
   /// Backend: `is_owner || is_assigned`.
   bool canCreateSubtask(GroupTaskResponse task) {
     if (isOwner) return true;
-    return currentUserId != null && task.assignedTo == currentUserId;
+    return task.isAssignedTo(currentUserId);
   }
 
   /// Whether user can delete subtasks.

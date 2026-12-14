@@ -93,7 +93,7 @@ void main() {
   });
 
   group('Group Tasks and Subtasks', () {
-    test('GroupTasksCreate serializes assigned_to and priority correctly', () {
+    test('GroupTasksCreate serializes assignee_ids and priority correctly', () {
       final create = GroupTasksCreate(
         title: 'Design API Gateway',
         description: 'Set up rate limiting',
@@ -106,20 +106,48 @@ void main() {
       expect(j['title'], 'Design API Gateway');
       expect(j['description'], 'Set up rate limiting');
       expect(j['priority'], 'urgent');
-      expect(j['assigned_to'], 7);
+      expect(j['assignee_ids'], [7]);
       expect(j.containsKey('due_date'), true);
     });
 
-    test('GroupTaskUpdate sends completed instead of is_completed for backend compatibility', () {
+    test('GroupTaskUpdate serializes assignee_ids and omits completed (handled via my-assignment)', () {
       const update = GroupTaskUpdate(
         title: 'Updated title',
-        isCompleted: true,
+        assignedTo: 9,
       );
 
       final j = update.toJson();
       expect(j['title'], 'Updated title');
-      expect(j['completed'], true);
+      expect(j['assignee_ids'], [9]);
+      expect(j.containsKey('completed'), false);
       expect(j.containsKey('is_completed'), false);
+    });
+
+    test('GroupTaskResponse parses assignees array and populates assignedTo and assigneeName', () {
+      final json = {
+        'id': 55,
+        'group_id': 3,
+        'title': 'Review PR',
+        'completed': false,
+        'assigned_to': null,
+        'created_by': 1,
+        'priority': 'high',
+        'assignees': [
+          {
+            'user_id': 12,
+            'username': 'anirudh',
+            'completed': false,
+            'assigned_at': '2026-12-01T10:00:00Z',
+          }
+        ],
+      };
+
+      final task = GroupTaskResponse.fromJson(json);
+      expect(task.assignees.length, 1);
+      expect(task.assignedTo, 12);
+      expect(task.assigneeName, 'anirudh');
+      expect(task.isAssignedTo(12), true);
+      expect(task.isAssignedTo(99), false);
     });
 
     test('GroupSubtaskResponse parses group_task_id and completed', () {

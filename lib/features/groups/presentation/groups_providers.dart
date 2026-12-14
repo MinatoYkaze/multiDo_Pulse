@@ -222,13 +222,14 @@ class GroupTasksController
     } catch (_) {}
     if (t.id < 0) return;
     try {
-      final saved = await _repo.updateTask(arg, t.id, GroupTaskUpdate(isCompleted: next.isCompleted));
+      final saved = await _repo.updateMyAssignment(arg, t.id, next.isCompleted);
       if (saved != null) _patch(saved.copyWith(subtasks: t.subtasks));
       _refreshMine();
     } catch (_) {}
   }
 
   Future<void> edit(GroupTaskResponse t, GroupTaskUpdate b) async {
+    final effectiveIds = b.effectiveAssigneeIds;
     final applied = GroupTaskResponse(
       id: t.id,
       groupId: t.groupId,
@@ -237,8 +238,11 @@ class GroupTasksController
       priority: b.priority ?? t.priority,
       isCompleted: b.isCompleted ?? t.isCompleted,
       dueDate: b.dueDate ?? t.dueDate,
-      assignedTo: b.assignedTo ?? t.assignedTo,
-      assigneeName: b.assignedTo != null ? null : t.assigneeName,
+      assignedTo: effectiveIds != null && effectiveIds.isNotEmpty
+          ? effectiveIds.first
+          : t.assignedTo,
+      assigneeName: effectiveIds != null ? null : t.assigneeName,
+      assignees: t.assignees,
       createdBy: t.createdBy,
       createdAt: t.createdAt,
       updatedAt: DateTime.now(),

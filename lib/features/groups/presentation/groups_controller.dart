@@ -176,10 +176,10 @@ class GroupTasksController
     final next = task.copyWith(isCompleted: updatedCompleted);
     _applyLocalTask(next);
     try {
-      final saved = await _repo.updateTask(
+      final saved = await _repo.updateMyAssignment(
         arg,
         task.id,
-        GroupTaskUpdate(isCompleted: updatedCompleted),
+        updatedCompleted,
       );
       _applyLocalTask(saved.copyWith(subtasks: task.subtasks));
     } catch (_) {

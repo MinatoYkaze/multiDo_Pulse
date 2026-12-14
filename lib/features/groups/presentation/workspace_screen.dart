@@ -43,14 +43,27 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     if (mounted) showAppSnack(context, ApiException.from(e).message, error: true);
   }
 
+  Future<List<GroupMemberResponse>> _ensureMembers() async {
+    final cached = ref.read(groupMembersProvider(_id)).valueOrNull;
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      return await ref.read(groupMembersProvider(_id).future);
+    } catch (_) {
+      return cached ?? const [];
+    }
+  }
+
   Future<void> _reloadAll() async {
-    await _tasks.reload();
-    await ref.read(groupMembersProvider(_id).notifier).reload();
+    await Future.wait([
+      _tasks.reload(),
+      ref.read(groupMembersProvider(_id).notifier).reload(),
+    ]);
   }
 
   Future<void> _addTask() async {
     ref.read(hapticsProvider).medium();
-    final members = ref.read(groupMembersProvider(_id)).valueOrNull ?? const [];
+    final members = await _ensureMembers();
+    if (!mounted) return;
     final me = ref.read(myUserIdProvider);
     final d = await GroupTaskEditorSheet.show(context,
         members: members, defaultAssignee: me);
@@ -64,7 +77,8 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   }
 
   Future<void> _editTask(GroupTaskResponse t) async {
-    final members = ref.read(groupMembersProvider(_id)).valueOrNull ?? const [];
+    final members = await _ensureMembers();
+    if (!mounted) return;
     final d = await GroupTaskEditorSheet.show(context, members: members, task: t);
     if (d == null) return;
     try {
@@ -103,16 +117,16 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   }
 
   Future<void> _editGroup(Group g) async {
-    final d = await GroupEditorSheet.show(context, group: g);
-    if (d == null) return;
-    try {
-      await ref
-          .read(groupsControllerProvider.notifier)
-          .edit(g, UpdateGroup(name: d.name, description: d.description));
-      ref.invalidate(groupDetailProvider(_id));
-    } catch (e) {
-      _err(e);
-    }
+    await GroupEditorSheet.show(
+      context,
+      group: g,
+      onSubmit: (d) async {
+        await ref
+            .read(groupsControllerProvider.notifier)
+            .edit(g, UpdateGroup(name: d.name, description: d.description));
+        ref.invalidate(groupDetailProvider(_id));
+      },
+    );
   }
 
   Future<void> _deleteGroup(Group g) async {
@@ -192,27 +206,27 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final t = Theme.of(context).textTheme;
     final groupAsync = ref.watch(groupDetailProvider(_id));
     final allAsync = ref.watch(groupTasksProvider(_id));
-    final mineAsync = ref.watch(myGroupTasksProvider(_id));
     final members = ref.watch(groupMembersProvider(_id)).valueOrNull ?? const <GroupMemberResponse>[];
     final role = ref.watch(myRoleProvider(_id));
+    final me = ref.watch(myUserIdProvider);
     final rich = ref.watch(richMotionProvider);
     final stats = ref.watch(groupStatsProvider(_id));
     final navPad = MediaQuery.paddingOf(context).bottom;
     final group = groupAsync.valueOrNull;
 
-    // data source for the chosen tab (My tab merges optimistic edits from All)
+    // data source for the chosen tab (avoid extra /my-tasks fetch when All is already loaded)
     final all = allAsync.valueOrNull;
-    final allById = {for (final x in all ?? const <GroupTaskResponse>[]) x.id: x};
     List<GroupTaskResponse>? source;
     AsyncValue<Object?> sourceState;
     if (_mode == 0) {
       source = all;
       sourceState = allAsync;
+    } else if (all != null && me != null) {
+      source = all.where((x) => x.isAssignedTo(me)).toList();
+      sourceState = allAsync;
     } else {
-      source = mineAsync.valueOrNull
-          ?.where((x) => all == null || allById.containsKey(x.id))
-          .map((x) => allById[x.id] ?? x)
-          .toList();
+      final mineAsync = ref.watch(myGroupTasksProvider(_id));
+      source = mineAsync.valueOrNull;
       sourceState = mineAsync;
     }
 

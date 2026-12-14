@@ -218,6 +218,35 @@ class InGroupInvitationResponse {
 
 typedef GroupInvitationResponse = InGroupInvitationResponse;
 
+class GroupAssigneeResponse {
+  final int userId;
+  final String username;
+  final bool completed;
+  final DateTime? assignedAt;
+
+  const GroupAssigneeResponse({
+    required this.userId,
+    required this.username,
+    this.completed = false,
+    this.assignedAt,
+  });
+
+  factory GroupAssigneeResponse.fromJson(Map<String, dynamic> j) =>
+      GroupAssigneeResponse(
+        userId: j['user_id'] as int,
+        username: (j['username'] ?? '') as String,
+        completed: j['completed'] == true,
+        assignedAt: parseDate(j['assigned_at']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'user_id': userId,
+        'username': username,
+        'completed': completed,
+        'assigned_at': dateToJson(assignedAt),
+      };
+}
+
 class GroupTaskResponse {
   final int id;
   final int groupId;
@@ -228,6 +257,7 @@ class GroupTaskResponse {
   final DateTime? dueDate;
   final int? assignedTo;
   final String? assigneeName;
+  final List<GroupAssigneeResponse> assignees;
   final int? createdBy;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -243,31 +273,53 @@ class GroupTaskResponse {
     this.dueDate,
     this.assignedTo,
     this.assigneeName,
+    this.assignees = const [],
     this.createdBy,
     this.createdAt,
     this.updatedAt,
     this.subtasks = const [],
   });
 
-  factory GroupTaskResponse.fromJson(Map<String, dynamic> j) =>
-      GroupTaskResponse(
-        id: j['id'] as int,
-        groupId: (j['group_id'] ?? 0) as int,
-        title: (j['title'] ?? '') as String,
-        description: j['description'] as String?,
-        priority: Priority.fromJson(j['priority']),
-        isCompleted: (j['is_completed'] == true || j['completed'] == true),
-        dueDate: parseDate(j['due_date']),
-        assignedTo: (j['assigned_to'] ?? j['assignee_id']) as int?,
-        assigneeName: j['assignee_name'] as String?,
-        createdBy: j['created_by'] as int?,
-        createdAt: parseDate(j['created_at']),
-        updatedAt: parseDate(j['updated_at']),
-        subtasks: (j['subtasks'] as List? ?? const [])
-            .map((e) =>
-                GroupSubtaskResponse.fromJson(Map<String, dynamic>.from(e)))
-            .toList(),
-      );
+  bool isAssignedTo(int? userId) {
+    if (userId == null) return false;
+    if (assignedTo == userId) return true;
+    return assignees.any((a) => a.userId == userId);
+  }
+
+  factory GroupTaskResponse.fromJson(Map<String, dynamic> j) {
+    final parsedAssignees = (j['assignees'] as List? ?? const [])
+        .map((e) => GroupAssigneeResponse.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final legacyAssignedTo = (j['assigned_to'] ?? j['assignee_id']) as int?;
+    final effectiveAssignedTo = legacyAssignedTo ??
+        (parsedAssignees.isNotEmpty ? parsedAssignees.first.userId : null);
+    final legacyAssigneeName = j['assignee_name'] as String?;
+    final effectiveAssigneeName = legacyAssigneeName ??
+        (parsedAssignees.isNotEmpty
+            ? parsedAssignees.map((a) => a.username).where((n) => n.isNotEmpty).join(', ')
+            : null);
+
+    return GroupTaskResponse(
+      id: j['id'] as int,
+      groupId: (j['group_id'] ?? 0) as int,
+      title: (j['title'] ?? '') as String,
+      description: j['description'] as String?,
+      priority: Priority.fromJson(j['priority']),
+      isCompleted: (j['is_completed'] == true || j['completed'] == true),
+      dueDate: parseDate(j['due_date']),
+      assignedTo: effectiveAssignedTo,
+      assigneeName: (effectiveAssigneeName != null && effectiveAssigneeName.isNotEmpty)
+          ? effectiveAssigneeName
+          : null,
+      assignees: parsedAssignees,
+      createdBy: j['created_by'] as int?,
+      createdAt: parseDate(j['created_at']),
+      updatedAt: parseDate(j['updated_at']),
+      subtasks: (j['subtasks'] as List? ?? const [])
+          .map((e) => GroupSubtaskResponse.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -279,6 +331,7 @@ class GroupTaskResponse {
         'due_date': dateToJson(dueDate),
         'assigned_to': assignedTo,
         'assignee_name': assigneeName,
+        'assignees': assignees.map((e) => e.toJson()).toList(),
         'created_by': createdBy,
         'created_at': dateToJson(createdAt),
         'updated_at': dateToJson(updatedAt),
@@ -297,6 +350,7 @@ class GroupTaskResponse {
         dueDate: dueDate,
         assignedTo: assignedTo,
         assigneeName: assigneeName,
+        assignees: assignees,
         createdBy: createdBy,
         createdAt: createdAt,
         updatedAt: updatedAt,
@@ -311,6 +365,7 @@ class GroupTasksCreate {
   final Priority priority;
   final DateTime? dueDate;
   final int? assignedTo;
+  final List<int>? assigneeIds;
 
   const GroupTasksCreate({
     required this.title,
@@ -318,22 +373,34 @@ class GroupTasksCreate {
     this.priority = Priority.medium,
     this.dueDate,
     this.assignedTo,
+    this.assigneeIds,
   });
 
-  factory GroupTasksCreate.fromJson(Map<String, dynamic> j) => GroupTasksCreate(
-        title: j['title'] as String,
-        description: j['description'] as String?,
-        priority: Priority.fromJson(j['priority']),
-        dueDate: parseDate(j['due_date']),
-        assignedTo: j['assigned_to'] as int?,
-      );
+  List<int>? get effectiveAssigneeIds {
+    if (assigneeIds != null && assigneeIds!.isNotEmpty) return assigneeIds;
+    if (assignedTo != null) return [assignedTo!];
+    return null;
+  }
+
+  factory GroupTasksCreate.fromJson(Map<String, dynamic> j) {
+    final rawIds = (j['assignee_ids'] as List?)?.whereType<int>().toList();
+    return GroupTasksCreate(
+      title: j['title'] as String,
+      description: j['description'] as String?,
+      priority: Priority.fromJson(j['priority']),
+      dueDate: parseDate(j['due_date']),
+      assignedTo: (j['assigned_to'] as int?) ??
+          (rawIds != null && rawIds.isNotEmpty ? rawIds.first : null),
+      assigneeIds: rawIds,
+    );
+  }
 
   Map<String, dynamic> toJson() => compact({
         'title': title,
         'description': description,
         'priority': priority.toJson(),
         'due_date': dateToJson(dueDate),
-        'assigned_to': assignedTo,
+        'assignee_ids': effectiveAssigneeIds,
       });
 }
 
@@ -345,6 +412,7 @@ class GroupTaskUpdate {
   final DateTime? dueDate;
   final bool? isCompleted;
   final int? assignedTo;
+  final List<int>? assigneeIds;
 
   const GroupTaskUpdate({
     this.title,
@@ -353,25 +421,36 @@ class GroupTaskUpdate {
     this.dueDate,
     this.isCompleted,
     this.assignedTo,
+    this.assigneeIds,
   });
 
-  factory GroupTaskUpdate.fromJson(Map<String, dynamic> j) => GroupTaskUpdate(
-        title: j['title'] as String?,
-        description: j['description'] as String?,
-        priority:
-            j['priority'] == null ? null : Priority.fromJson(j['priority']),
-        dueDate: parseDate(j['due_date']),
-        isCompleted: (j['completed'] ?? j['is_completed']) as bool?,
-        assignedTo: (j['assigned_to'] ?? j['assignee_id']) as int?,
-      );
+  List<int>? get effectiveAssigneeIds {
+    if (assigneeIds != null) return assigneeIds;
+    if (assignedTo != null) return [assignedTo!];
+    return null;
+  }
+
+  factory GroupTaskUpdate.fromJson(Map<String, dynamic> j) {
+    final rawIds = (j['assignee_ids'] as List?)?.whereType<int>().toList();
+    return GroupTaskUpdate(
+      title: j['title'] as String?,
+      description: j['description'] as String?,
+      priority:
+          j['priority'] == null ? null : Priority.fromJson(j['priority']),
+      dueDate: parseDate(j['due_date']),
+      isCompleted: (j['completed'] ?? j['is_completed']) as bool?,
+      assignedTo: (j['assigned_to'] ?? j['assignee_id']) as int? ??
+          (rawIds != null && rawIds.isNotEmpty ? rawIds.first : null),
+      assigneeIds: rawIds,
+    );
+  }
 
   Map<String, dynamic> toJson() => compact({
         'title': title,
         'description': description,
         'priority': priority?.toJson(),
         'due_date': dateToJson(dueDate),
-        'completed': isCompleted,
-        'assigned_to': assignedTo,
+        'assignee_ids': effectiveAssigneeIds,
       });
 }
 

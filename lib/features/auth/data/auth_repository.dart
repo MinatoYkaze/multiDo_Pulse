@@ -78,8 +78,9 @@ class AuthRepository {
 
   /// Full Google OAuth sign-in.
   /// On web: redirects current window to Google OAuth endpoint.
-  /// On mobile: opens the Render backend /auth/google/login in a Custom Tab,
-  /// waits for the obsidiantodo:// callback, then extracts tokens.
+  /// On mobile: opens the native login endpoint in a Custom Tab via
+  /// FlutterWebAuth2, receives `multido://auth/callback?code=...`, and exchanges
+  /// the one-time code for JWT access + refresh tokens.
   Future<UserPost?> signInWithGoogle() async {
     if (kIsWeb) {
       final origin = Uri.base.origin;
@@ -90,29 +91,37 @@ class AuthRepository {
       return null;
     }
 
-    return _signInWithGoogleBrowser();
+    return _signInWithGoogleNative();
   }
 
-  /// Browser-based OAuth via Render backend using Custom Tabs / FlutterWebAuth2.
-  Future<UserPost?> _signInWithGoogleBrowser() async {
-    final url = Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
-      'redirect_url': '${Api.callbackScheme}://auth',
-    });
+  /// Native OAuth via backend `/auth/google/native/login` -> `multido://auth/callback?code=...`
+  /// -> `POST /auth/google/native/exchange`.
+  Future<UserPost?> _signInWithGoogleNative() async {
+    const url = '${Api.baseUrl}${Api.googleNativeLogin}';
+    debugPrint('[OAuth] Launching native Google login: ${Api.googleNativeLogin}');
 
     final String result;
     try {
       result = await FlutterWebAuth2.authenticate(
-        url: url.toString(),
-        callbackUrlScheme: Api.callbackScheme,
+        url: url,
+        callbackUrlScheme: Api.nativeCallbackScheme,
       );
     } catch (e) {
+      debugPrint('[OAuth] FlutterWebAuth2 failed: $e');
       if (e.toString().toLowerCase().contains('cancel')) {
         throw const ApiException('Sign-in was cancelled.');
       }
-      throw ApiException('Authentication error: $e');
+      throw ApiException('Google authentication error: $e');
     }
 
-    final uri = Uri.parse(result);
+    return completeNativeOAuthFromUri(result);
+  }
+
+  /// Parses the native OAuth redirect URI, exchanges the one-time `code` for
+  /// JWT tokens, stores them securely, and loads `/auth/me`.
+  @visibleForTesting
+  Future<UserPost> completeNativeOAuthFromUri(String callbackUri) async {
+    final uri = Uri.parse(callbackUri);
     final params = <String, String>{...uri.queryParameters};
     if (uri.fragment.isNotEmpty) {
       try {
@@ -120,25 +129,68 @@ class AuthRepository {
       } catch (_) {}
     }
 
-    var access = params['access_token'] ?? params['token'];
-    var refresh = params['refresh_token'];
+    debugPrint(
+      '[OAuth] Received callback (scheme=${uri.scheme}, host=${uri.host}, path=${uri.path}, keys=${params.keys.toList()})',
+    );
 
-    if (access == null && params['code'] != null) {
-      final data = await _api.get<Map<String, dynamic>>(
-        Api.googleCallback,
-        query: {'code': params['code'], 'state': params['state']}
-          ..removeWhere((_, v) => v == null),
+    final error = params['error']?.trim();
+    if (error != null && error.isNotEmpty) {
+      debugPrint('[OAuth] Callback reported error: $error');
+      switch (error) {
+        case 'google_auth_failed':
+          throw const ApiException(
+              'Google authentication failed on the server. Please try again.');
+        case 'invalid_google_user':
+          throw const ApiException(
+              'Google account profile could not be verified.');
+        case 'access_denied':
+          throw const ApiException('Google sign-in access was denied.');
+        default:
+          throw ApiException('Google sign-in failed: $error');
+      }
+    }
+
+    final code = params['code']?.trim();
+    if (code == null || code.isEmpty) {
+      debugPrint('[OAuth] Callback missing authorization code');
+      throw const ApiException(
+          'Sign-in failed: no authorization code returned by server.');
+    }
+
+    final Map<String, dynamic> data;
+    try {
+      data = await _api.post<Map<String, dynamic>>(
+        Api.googleNativeExchange,
+        body: {'code': code},
         parse: (d) => Map<String, dynamic>.from(d as Map),
       );
-      access = (data['access_token'] ?? data['token']) as String?;
-      refresh = data['refresh_token'] as String?;
+    } on ApiException catch (e) {
+      debugPrint('[OAuth] Token exchange failed (status=${e.statusCode}): ${e.message}');
+      if (e.statusCode == 404) {
+        throw const ApiException(
+            'Sign-in failed: native exchange endpoint not found on server (404).');
+      }
+      rethrow;
+    } catch (e) {
+      debugPrint('[OAuth] Token exchange error: $e');
+      throw ApiException('Token exchange failed: $e');
     }
 
-    if (access == null) {
-      throw ApiException(
-          params['error'] ?? 'Sign-in failed: no token returned by server.');
+    final access = (data['access_token'] ?? data['token']) as String?;
+    final refresh = data['refresh_token'] as String?;
+
+    if (access == null || access.isEmpty) {
+      debugPrint('[OAuth] Exchange response missing access_token');
+      throw const ApiException(
+          'Sign-in failed: no access token returned by server.');
     }
-    return signInWithTokens(access: access, refresh: refresh);
+
+    try {
+      return await signInWithTokens(access: access, refresh: refresh);
+    } catch (e) {
+      debugPrint('[OAuth] Failed to persist tokens or load /auth/me: $e');
+      rethrow;
+    }
   }
 
   /// Persist tokens, then load the profile (also used by the debug sheet).

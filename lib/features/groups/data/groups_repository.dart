@@ -48,6 +48,9 @@ class GroupsRepository {
       _api.post(Api.groupTasks(g), body: b.toJson(), parse: _task);
   Future<GroupTaskResponse?> updateTask(int g, int t, GroupTaskUpdate b) =>
       _api.patch(Api.groupTask(g, t), body: b.toJson(), parse: _task);
+  Future<GroupTaskResponse?> updateMyAssignment(int g, int t, bool completed) =>
+      _api.patch(Api.groupTaskMyAssignment(g, t),
+          body: {'completed': completed}, parse: _task);
   Future<void> deleteTask(int g, int t) =>
       _api.delete(Api.groupTask(g, t), parse: (_) {});
 

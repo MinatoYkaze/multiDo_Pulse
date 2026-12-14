@@ -75,8 +75,20 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
   }
 
   Future<void> _edit(GroupTaskResponse t) async {
-    final members = ref.read(groupMembersProvider(widget.groupId)).valueOrNull ?? const [];
-    final d = await GroupTaskEditorSheet.show(context, members: members, task: t);
+    var members = ref.read(groupMembersProvider(widget.groupId)).valueOrNull;
+    if (members == null || members.isEmpty) {
+      try {
+        members = await ref.read(groupMembersProvider(widget.groupId).future);
+      } catch (_) {
+        members = members ?? const [];
+      }
+    }
+    if (!mounted) return;
+    final d = await GroupTaskEditorSheet.show(
+      context,
+      members: members ?? const [],
+      task: t,
+    );
     if (d == null) return;
     await _run(() => ref
         .read(groupTasksProvider(widget.groupId).notifier)
@@ -144,7 +156,9 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
       );
     }
     final assignee = members.firstWhereOrNull((m) => m.userId == task.assignedTo);
-    final name = assignee?.displayName ?? task.assigneeName;
+    final name = task.assignees.length > 1
+        ? task.assignees.map((a) => a.username).where((n) => n.isNotEmpty).join(', ')
+        : (assignee?.displayName ?? task.assigneeName);
     final list = subs.valueOrNull ?? const <GroupSubtaskResponse>[];
     final done = list.where((s) => s.isCompleted).length;
     final progress = list.isEmpty ? 0.0 : done / list.length;

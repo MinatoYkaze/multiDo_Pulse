@@ -28,8 +28,8 @@ class GroupRepository {
         parse: (d) => ApiClient.obj(d, Group.fromJson),
       );
 
-  /// PUT /groups/{id}
-  Future<Group> update(int id, UpdateGroup body) => _api.put(
+  /// PATCH /groups/{id}
+  Future<Group> update(int id, UpdateGroup body) => _api.patch(
         Api.group(id),
         body: body.toJson(),
         parse: (d) => ApiClient.obj(d, Group.fromJson),
@@ -95,6 +95,15 @@ class GroupRepository {
       _api.patch(
         Api.groupTask(groupId, taskId),
         body: body.toJson(),
+        parse: (d) => ApiClient.obj(d, GroupTaskResponse.fromJson),
+      );
+
+  /// PATCH /groups/{group_id}/tasks/{task_id}/my-assignment
+  Future<GroupTaskResponse> updateMyAssignment(
+          int groupId, int taskId, bool completed) =>
+      _api.patch(
+        Api.groupTaskMyAssignment(groupId, taskId),
+        body: {'completed': completed},
         parse: (d) => ApiClient.obj(d, GroupTaskResponse.fromJson),
       );
 

@@ -31,6 +31,8 @@ class AuthInterceptor extends QueuedInterceptor {
   static const _publicPaths = <String>[
     Api.googleLogin,
     Api.googleCallback,
+    Api.googleNativeLogin,
+    Api.googleNativeExchange,
     Api.refresh,
   ];
 

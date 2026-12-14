@@ -4,6 +4,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/models/models.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/storage/offline_cache.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
@@ -38,32 +39,53 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  bool _openingSheet = false;
+
   void _err(Object e) => showAppSnack(context, ApiException.from(e).message, error: true);
 
+  GroupStats? _cachedStats(Group g) {
+    final cachedTasks = ref.read(offlineCacheProvider).getGroupTasks(g.id);
+    if (cachedTasks.isNotEmpty) return GroupStats.of(cachedTasks);
+    if (g.taskCount > 0) {
+      return GroupStats(g.taskCount, g.completedTaskCount, 0);
+    }
+    return null;
+  }
+
   Future<void> _create() async {
+    if (_openingSheet) return;
+    _openingSheet = true;
     ref.read(hapticsProvider).medium();
-    final d = await GroupEditorSheet.show(context);
-    if (d == null) return;
     try {
-      await ref
-          .read(groupsControllerProvider.notifier)
-          .create(GroupPost(name: d.name, description: d.description));
-      ref.read(hapticsProvider).success();
-    } catch (e) {
-      if (mounted) _err(e);
+      final d = await GroupEditorSheet.show(
+        context,
+        onSubmit: (draft) => ref
+            .read(groupsControllerProvider.notifier)
+            .create(GroupPost(name: draft.name, description: draft.description)),
+      );
+      if (d != null) ref.read(hapticsProvider).success();
+    } finally {
+      _openingSheet = false;
     }
   }
 
   Future<void> _edit(Group g) async {
-    final d = await GroupEditorSheet.show(context, group: g);
-    if (d == null) return;
+    if (_openingSheet) return;
+    _openingSheet = true;
     try {
-      await ref
-          .read(groupsControllerProvider.notifier)
-          .edit(g, UpdateGroup(name: d.name, description: d.description));
-      ref.invalidate(groupDetailProvider(g.id));
-    } catch (e) {
-      if (mounted) _err(e);
+      final d = await GroupEditorSheet.show(
+        context,
+        group: g,
+        onSubmit: (draft) async {
+          await ref
+              .read(groupsControllerProvider.notifier)
+              .edit(g, UpdateGroup(name: draft.name, description: draft.description));
+          ref.invalidate(groupDetailProvider(g.id));
+        },
+      );
+      if (d != null) ref.read(hapticsProvider).success();
+    } finally {
+      _openingSheet = false;
     }
   }
 
@@ -145,9 +167,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 ),
               ),
               data: (all) {
-                // filter (stats-based; groups whose tasks haven't loaded count as active)
+                // filter using cached/summary stats without triggering N+1 task fetches
                 final shown = all.where((g) {
-                  final s = ref.watch(groupStatsProvider(g.id));
+                  final s = _cachedStats(g);
                   final complete = s?.complete ?? false;
                   return switch (filter) {
                     GroupFilter.all => true,
@@ -206,6 +228,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                           _GroupCard(
                             key: ValueKey('group-${shown[i].id}'),
                             group: shown[i],
+                            stats: _cachedStats(shown[i]),
                             index: i,
                             rich: rich,
                             pinned: pinned.contains(shown[i].id),
@@ -274,6 +297,7 @@ class _GroupCard extends ConsumerStatefulWidget {
   const _GroupCard({
     super.key,
     required this.group,
+    required this.stats,
     required this.index,
     required this.rich,
     required this.pinned,
@@ -283,6 +307,7 @@ class _GroupCard extends ConsumerStatefulWidget {
     required this.onDelete,
   });
   final Group group;
+  final GroupStats? stats;
   final int index;
   final bool rich, pinned;
   final VoidCallback onOpen, onPin, onEdit;
@@ -325,8 +350,7 @@ class _GroupCardState extends ConsumerState<_GroupCard>
     final p = context.palette;
     final t = Theme.of(context).textTheme;
     final g = widget.group;
-    final stats = ref.watch(groupStatsProvider(g.id));
-    final tasksAsync = ref.watch(groupTasksProvider(g.id));
+    final stats = widget.stats;
     final total = stats?.total ?? g.taskCount;
     final done = stats?.done ?? g.completedTaskCount;
     final progress = stats?.progress ?? g.progress;
@@ -336,7 +360,7 @@ class _GroupCardState extends ConsumerState<_GroupCard>
 
     final subtitleParts = <String>[
       if (g.description?.trim().isNotEmpty ?? false) g.description!.trim(),
-      if (stats != null || g.taskCount > 0) '$done of $total tasks' else if (tasksAsync.isLoading) 'Loading…' else 'No tasks yet',
+      if (stats != null || g.taskCount > 0) '$done of $total tasks' else 'Tap to open workspace',
     ];
 
     final card = Slidable(

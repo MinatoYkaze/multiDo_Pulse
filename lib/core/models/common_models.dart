@@ -20,7 +20,7 @@ class UserPost {
   factory UserPost.fromJson(Map<String, dynamic> j) => UserPost(
         id: j['id']?.toString(),
         email: (j['email'] ?? '') as String,
-        name: (j['name'] ?? j['full_name']) as String?,
+        name: (j['name'] ?? j['full_name'] ?? j['username']) as String?,
         picture: (j['picture'] ?? j['avatar_url']) as String?,
       );
 

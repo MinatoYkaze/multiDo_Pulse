@@ -6,8 +6,11 @@ class Api {
   static const baseUrl =
       String.fromEnvironment('API_BASE_URL', defaultValue: 'https://taskflow-api-v1-225t.onrender.com');
 
-  /// Custom URL scheme the backend redirects to after Google OAuth
-  /// (e.g. obsidiantodo://auth?access_token=...&refresh_token=...).
+  /// Custom URL scheme for native Android/iOS OAuth callback
+  /// (e.g. multido://auth/callback?code=...).
+  static const nativeCallbackScheme = 'multido';
+
+  /// Legacy custom URL scheme (retained for backward compatibility).
   static const callbackScheme = 'obsidiantodo';
 
   /// Secret key for developer access without regular sign-in.
@@ -23,6 +26,8 @@ class Api {
   // Auth
   static const googleLogin = '/auth/google/login';
   static const googleCallback = '/auth/google/callback';
+  static const googleNativeLogin = '/auth/google/native/login';
+  static const googleNativeExchange = '/auth/google.native/exhange';
   static const refresh = '/auth/refresh';
   static const me = '/auth/me';
   static const logout = '/auth/Logout'; // capital L, as in the spec
@@ -38,6 +43,8 @@ class Api {
   static String group(int id) => '/groups/$id';
   static String groupTasks(int g) => '/groups/$g/tasks';
   static String groupTask(int g, int t) => '/groups/$g/tasks/$t';
+  static String groupTaskMyAssignment(int g, int t) =>
+      '/groups/$g/tasks/$t/my-assignment';
   static String groupMyTasks(int g) => '/groups/$g/my-tasks';
   static String groupSubtasks(int g, int t) => '/groups/$g/tasks/$t/subtasks';
   static String groupSubtask(int g, int s) => '/groups/$g/tasks/subtasks/$s';
