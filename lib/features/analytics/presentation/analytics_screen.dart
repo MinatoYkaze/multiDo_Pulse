@@ -120,7 +120,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         Icon(Icons.trending_up_rounded, color: p.accent),
                       ]),
                       const SizedBox(height: 18),
-                      SizedBox(height: 170, child: _ThroughputChart(data: data, range: _range)),
+                      RepaintBoundary(
+                        child: SizedBox(
+                            height: 170,
+                            child: _ThroughputChart(data: data, range: _range)),
+                      ),
                     ]),
                   ),
                   const SizedBox(height: 12),
@@ -200,7 +204,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                 color: p.textMuted, letterSpacing: 1.3, fontWeight: FontWeight.w700)),
                       ]),
                       const SizedBox(height: 10),
-                      _Heatmap(heat: data.heat),
+                      RepaintBoundary(child: _Heatmap(heat: data.heat)),
                     ]),
                   ),
                   const SizedBox(height: 12),

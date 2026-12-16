@@ -123,16 +123,18 @@ class _TaskRowState extends State<TaskRow> {
       ),
     );
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: _removing
-          ? const SizedBox(width: double.infinity)
-          : AnimatedOpacity(
-              opacity: 1,
-              duration: const Duration(milliseconds: 200),
-              child: content),
+    return RepaintBoundary(
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _removing
+            ? const SizedBox(width: double.infinity)
+            : AnimatedOpacity(
+                opacity: 1,
+                duration: const Duration(milliseconds: 180),
+                child: content),
+      ),
     );
   }
 }

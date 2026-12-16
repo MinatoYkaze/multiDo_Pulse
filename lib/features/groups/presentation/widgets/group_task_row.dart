@@ -207,16 +207,18 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
       child: card,
     );
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: _removing
-          ? const SizedBox(width: double.infinity)
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Entrance(index: widget.index, enabled: widget.rich, child: slidable),
-            ),
+    return RepaintBoundary(
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _removing
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Entrance(index: widget.index, enabled: widget.rich, child: slidable),
+              ),
+      ),
     );
   }
 }

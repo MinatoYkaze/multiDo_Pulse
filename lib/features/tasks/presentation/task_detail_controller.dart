@@ -28,23 +28,35 @@ class TaskDetailController
   @override
   Future<TaskDetailState> build(int arg) async {
     final cachedTask = ref
-        .watch(tasksControllerProvider)
-        .valueOrNull
-        ?.firstWhereOrNull((t) => t.id == arg)
-        ?? ref.read(offlineCacheProvider).getTasks().firstWhereOrNull((t) => t.id == arg);
+            .read(tasksControllerProvider)
+            .valueOrNull
+            ?.firstWhereOrNull((t) => t.id == arg) ??
+        ref
+            .read(offlineCacheProvider)
+            .getTasks()
+            .firstWhereOrNull((t) => t.id == arg);
 
     if (cachedTask != null) {
-      state = AsyncData(TaskDetailState(task: cachedTask, subtasks: cachedTask.subtasks));
+      state = AsyncData(
+          TaskDetailState(task: cachedTask, subtasks: cachedTask.subtasks));
     }
 
-    if (arg < 0) {
-      // Offline local task that has not reached server yet
-      return TaskDetailState(task: cachedTask!, subtasks: cachedTask.subtasks);
+    var effectiveId = arg;
+    if (effectiveId < 0) {
+      final resolved = await _list.waitForServerTaskId(effectiveId);
+      if (resolved == null) {
+        if (cachedTask != null) {
+          return TaskDetailState(
+              task: cachedTask, subtasks: cachedTask.subtasks);
+        }
+        throw StateError('Task not found in local cache.');
+      }
+      effectiveId = resolved;
     }
 
     try {
-      final r =
-          await Future.wait<dynamic>([_repo.get(arg), _repo.subtasks(arg)]);
+      final r = await Future.wait<dynamic>(
+          [_repo.get(effectiveId), _repo.subtasks(effectiveId)]);
       final subs = r[1] as List<SubtaskResponse>;
       final task = (r[0] as Tasks).copyWith(subtasks: subs);
       _list.applyLocal(task);
@@ -75,13 +87,13 @@ class TaskDetailController
     final curTask = ref
         .read(tasksControllerProvider)
         .valueOrNull
-        ?.firstWhereOrNull((t) => t.id == arg);
+        ?.firstWhereOrNull((t) => t.id == s.task.id);
     if (curTask != null) {
       _set(s.copyWith(task: curTask));
     }
   }
 
-  /// Server-confirmed edit (title, notes, priority, deadline).
+  /// Edit (title, notes, priority, deadline).
   Future<void> edit(TasksPost body) async {
     final s = state.valueOrNull;
     if (s == null) return;
@@ -118,25 +130,53 @@ class TaskDetailController
   Future<void> addSubtask(String title) async {
     final s = state.valueOrNull;
     if (s == null) return;
-    final tempSubId = -DateTime.now().millisecondsSinceEpoch;
-    final localSub = SubtaskResponse(id: tempSubId, taskId: arg, title: title, isCompleted: false);
+    final tempSubId = -DateTime.now().microsecondsSinceEpoch;
+    final currentTaskId = s.task.id;
+    final localSub = SubtaskResponse(
+        id: tempSubId, taskId: currentTaskId, title: title, isCompleted: false);
     final cur = state.valueOrNull ?? s;
     final updatedSubs = [...cur.subtasks, localSub];
     _setSubs(cur, updatedSubs);
 
-    if (arg < 0) {
-      // Local offline task: subtask is kept in local state & Hive
-      return;
+    var targetTaskId = currentTaskId;
+    if (targetTaskId < 0) {
+      final resolved = await _list.waitForServerTaskId(targetTaskId);
+      if (resolved == null) {
+        await _list.queueSubtaskAction({
+          'action_id': 'add_sub_$tempSubId',
+          'type': 'create_subtask',
+          'task_id': currentTaskId,
+          'temp_sub_id': tempSubId,
+          'title': title,
+        });
+        return;
+      }
+      targetTaskId = resolved;
     }
 
     try {
-      final created = await _repo.addSubtask(arg, title);
+      final created = await _repo.addSubtask(targetTaskId, title);
       if (created != null) {
         final nowCur = state.valueOrNull ?? cur;
-        _setSubs(nowCur, nowCur.subtasks.map((e) => e.id == tempSubId ? created : e).toList());
+        _setSubs(
+            nowCur,
+            nowCur.subtasks
+                .map((e) => e.id == tempSubId ? created : e)
+                .toList());
       }
-    } catch (_) {
-      // Offline: keep localSub in memory & Hive
+    } catch (e) {
+      if (isTransientSyncError(e)) {
+        await _list.queueSubtaskAction({
+          'action_id': 'add_sub_$tempSubId',
+          'type': 'create_subtask',
+          'task_id': targetTaskId,
+          'temp_sub_id': tempSubId,
+          'title': title,
+        });
+      } else {
+        _setSubs(cur, cur.subtasks);
+        rethrow;
+      }
     }
   }
 
@@ -145,25 +185,46 @@ class TaskDetailController
     if (s == null) return;
     final next = st.copyWith(isCompleted: !st.isCompleted);
     _setSubs(s, _swap(s.subtasks, next));
-    if (st.id < 0 || arg < 0) return;
+    if (st.id < 0 || s.task.id < 0) return;
+
     try {
       await _repo.updateSubtask(
           st.id, SubtaskUpdate(title: st.title, isCompleted: next.isCompleted));
-    } catch (_) {
-      // Offline: keep toggled state in Hive!
+    } catch (e) {
+      if (isTransientSyncError(e)) {
+        await _list.queueSubtaskAction({
+          'action_id': 'toggle_sub_${st.id}_${DateTime.now().microsecondsSinceEpoch}',
+          'type': 'toggle_subtask',
+          'subtask_id': st.id,
+          'title': st.title,
+          'is_completed': next.isCompleted,
+        });
+      } else {
+        _setSubs(s, s.subtasks);
+        rethrow;
+      }
     }
   }
 
   Future<void> deleteSubtask(SubtaskResponse st) async {
     final s = state.valueOrNull;
     if (s == null) return;
-    // Synchronous removal: Dismissible requires the row to leave the tree.
     _setSubs(s, s.subtasks.where((e) => e.id != st.id).toList());
-    if (st.id < 0 || arg < 0) return;
+    if (st.id < 0 || s.task.id < 0) return;
+
     try {
       await _repo.deleteSubtask(st.id);
-    } catch (_) {
-      // Offline: keep deleted in Hive!
+    } catch (e) {
+      if (isTransientSyncError(e)) {
+        await _list.queueSubtaskAction({
+          'action_id': 'del_sub_${st.id}_${DateTime.now().microsecondsSinceEpoch}',
+          'type': 'delete_subtask',
+          'subtask_id': st.id,
+        });
+      } else {
+        _setSubs(s, s.subtasks);
+        rethrow;
+      }
     }
   }
 

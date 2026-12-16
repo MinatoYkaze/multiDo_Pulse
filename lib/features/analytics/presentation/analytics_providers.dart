@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/models.dart';
+import '../../../core/storage/offline_cache.dart';
 import '../../focus/data/focus_history.dart';
 import '../../groups/presentation/groups_providers.dart';
 import '../../tasks/presentation/tasks_controller.dart';
@@ -67,11 +68,19 @@ final analyticsProvider = Provider.autoDispose
   final log = ref.watch(activityLogProvider);
   final sessions = ref.watch(focusHistoryProvider);
 
+  final cache = ref.read(offlineCacheProvider);
   final myGroupTasks = <GroupTaskResponse>[];
+  var fallbackGroupTotal = 0;
+  var fallbackGroupCompleted = 0;
   for (final g in groups) {
-    final l = ref.watch(groupTasksProvider(g.id)).valueOrNull;
-    if (l == null) continue;
-    myGroupTasks.addAll(me == null ? l : l.where((t) => t.assignedTo == me));
+    final l = cache.getGroupTasks(g.id);
+    if (l.isNotEmpty) {
+      myGroupTasks
+          .addAll(me == null ? l : l.where((t) => t.assignedTo == me));
+    } else {
+      fallbackGroupTotal += g.taskCount;
+      fallbackGroupCompleted += g.completedTaskCount;
+    }
   }
 
   // completion timestamps (local log + group tasks the server says are done)
@@ -162,9 +171,10 @@ final analyticsProvider = Provider.autoDispose
   final elapsedDays = (today.difference(start).inDays + 1).clamp(1, periodDays);
   final velocity = tasksDone / elapsedDays;
 
-  final total = tasks.length + myGroupTasks.length;
+  final total = tasks.length + myGroupTasks.length + fallbackGroupTotal;
   final completed = tasks.where((t) => t.isCompleted).length +
-      myGroupTasks.where((t) => t.isCompleted).length;
+      myGroupTasks.where((t) => t.isCompleted).length +
+      fallbackGroupCompleted;
   final cr = total == 0 ? 0.0 : completed / total;
   final goalSoFar = goalHours * 3600 * elapsedDays / periodDays;
   final fp = goalSoFar == 0 ? 0.0 : (focus / goalSoFar).clamp(0.0, 1.0);

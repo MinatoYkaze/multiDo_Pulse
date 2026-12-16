@@ -206,6 +206,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final t = Theme.of(context).textTheme;
     final groupAsync = ref.watch(groupDetailProvider(_id));
     final allAsync = ref.watch(groupTasksProvider(_id));
+    final myId = ref.watch(myUserIdProvider);
     final members = ref.watch(groupMembersProvider(_id)).valueOrNull ?? const <GroupMemberResponse>[];
     final role = ref.watch(myRoleProvider(_id));
     final me = ref.watch(myUserIdProvider);
@@ -214,21 +215,13 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final navPad = MediaQuery.paddingOf(context).bottom;
     final group = groupAsync.valueOrNull;
 
-    // data source for the chosen tab (avoid extra /my-tasks fetch when All is already loaded)
+    // Derive "My Assigned Tasks" from the already-fetched group task list to
+    // avoid firing a redundant GET /groups/{id}/my-tasks request.
     final all = allAsync.valueOrNull;
-    List<GroupTaskResponse>? source;
-    AsyncValue<Object?> sourceState;
-    if (_mode == 0) {
-      source = all;
-      sourceState = allAsync;
-    } else if (all != null && me != null) {
-      source = all.where((x) => x.isAssignedTo(me)).toList();
-      sourceState = allAsync;
-    } else {
-      final mineAsync = ref.watch(myGroupTasksProvider(_id));
-      source = mineAsync.valueOrNull;
-      sourceState = mineAsync;
-    }
+    final List<GroupTaskResponse>? source = _mode == 0
+        ? all
+        : all?.where((x) => myId != null && x.assignedTo == myId).toList();
+    final AsyncValue<Object?> sourceState = allAsync;
 
     List<GroupTaskResponse> visible = const [];
     var openCount = 0, doneCount = 0;
@@ -333,10 +326,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                     else if (source == null)
                       ErrorRetry(
                         message: ApiException.from(sourceState.error ?? 'Failed to load').message,
-                        onRetry: () {
-                          ref.invalidate(myGroupTasksProvider(_id));
-                          _tasks.reload();
-                        },
+                        onRetry: () => _tasks.reload(),
                       )
                     else if (visible.isEmpty)
                       EmptyState(
@@ -586,12 +576,14 @@ class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixi
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: Tween(begin: 0.35, end: 1.0).animate(_c),
-        child: Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle)),
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: FadeTransition(
+          opacity: Tween(begin: 0.35, end: 1.0).animate(_c),
+          child: Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle)),
+        ),
       );
 }
 

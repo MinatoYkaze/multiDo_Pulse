@@ -125,6 +125,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(taskSyncErrorProvider, (prev, next) {
+      if (next != null && next.isNotEmpty && mounted) {
+        showAppSnack(context, next, error: true);
+        ref.read(taskSyncErrorProvider.notifier).state = null;
+      }
+    });
+
     final p = context.palette;
     final async = ref.watch(tasksControllerProvider);
     final visible = ref.watch(visibleTasksProvider);
@@ -132,6 +139,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final rich = ref.watch(richMotionProvider);
     final showAll = ref.watch(showAllTasksProvider);
     final filter = ref.watch(taskFilterProvider);
+    final pendingSync = ref.watch(pendingTaskSyncCountProvider);
 
     final mq = MediaQuery.of(context);
     final keyboard = mq.viewInsets.bottom > 0;
@@ -237,7 +245,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         child: Column(children: [
           AppHeader(
             title: 'Pulse',
-            subtitle: 'Today',
+            subtitle: pendingSync > 0 ? 'Today · $pendingSync pending sync' : 'Today',
             actions: [
               _HeaderButton(
                 icon: showAll

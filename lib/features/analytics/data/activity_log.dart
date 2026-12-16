@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/theme_controller.dart';
@@ -19,9 +20,11 @@ class ActivityEvent {
 class ActivityLog extends Notifier<List<ActivityEvent>> {
   static const _k = 'activity_log_v1';
   static const _max = 3000;
+  Timer? _saveTimer;
 
   @override
   List<ActivityEvent> build() {
+    ref.onDispose(() => _saveTimer?.cancel());
     final raw = ref.read(sharedPrefsProvider).getString(_k);
     if (raw == null) return const [];
     try {
@@ -33,22 +36,29 @@ class ActivityLog extends Notifier<List<ActivityEvent>> {
     }
   }
 
-  void _save() => ref.read(sharedPrefsProvider).setString(
-      _k, jsonEncode(state.map((e) => e.toJson()).toList()));
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 400), () {
+      try {
+        ref.read(sharedPrefsProvider).setString(
+            _k, jsonEncode(state.map((e) => e.toJson()).toList()));
+      } catch (_) {}
+    });
+  }
 
   /// Records a completion (idempotent per key).
   void logDone(String key) {
     if (state.any((e) => e.key == key)) return;
     final next = [...state, ActivityEvent(DateTime.now(), key)];
     state = next.length > _max ? next.sublist(next.length - _max) : next;
-    _save();
+    _scheduleSave();
   }
 
-  /// Task was un-completed → forget its completion.
+  /// Task was un-completed -> forget its completion.
   void undo(String key) {
     if (!state.any((e) => e.key == key)) return;
     state = state.where((e) => e.key != key).toList();
-    _save();
+    _scheduleSave();
   }
 }
 
