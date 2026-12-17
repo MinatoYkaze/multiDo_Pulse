@@ -6,7 +6,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/token_storage.dart';
 import '../../../core/storage/offline_cache.dart';
-
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 class AuthRepository {
   AuthRepository(this._api, this._tokens, this._cache);
   final ApiClient _api;
@@ -79,23 +79,73 @@ class AuthRepository {
   /// On web: redirects current window to Google OAuth endpoint.
   /// On mobile: opens the Render backend /auth/google/native/login in the
   /// external browser; completion arrives via `multido://auth/callback?code=...`.
-  Future<UserPost?> signInWithGoogle() async {
-    if (kIsWeb) {
-      final origin = Uri.base.origin;
-      final uri = Uri.parse('${Api.baseUrl}${Api.googleLogin}').replace(queryParameters: {
-        'redirect_url': origin,
-      });
-      await launchUrl(uri, mode: LaunchMode.platformDefault, webOnlyWindowName: '_self');
-      return null;
-    }
+ 
+Future<UserPost?> signInWithGoogle() async {
+  // Web OAuth — keep your existing flow.
+  if (kIsWeb) {
+    final origin = Uri.base.origin;
 
-    final uri = Uri.parse('${Api.baseUrl}${Api.googleNativeLogin}');
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!launched) {
-      throw const ApiException('Unable to open browser for Google sign-in.');
-    }
+    final uri = Uri.parse(
+      '${Api.baseUrl}${Api.googleLogin}',
+    ).replace(
+      queryParameters: {
+        'redirect_url': origin,
+      },
+    );
+
+    await launchUrl(
+      uri,
+      mode: LaunchMode.platformDefault,
+      webOnlyWindowName: '_self',
+    );
+
     return null;
   }
+
+  // Native OAuth — capture the deep-link callback.
+  final loginUrl = Uri.parse(
+    '${Api.baseUrl}${Api.googleNativeLogin}',
+  );
+
+  final callback = await FlutterWebAuth2.authenticate(
+    url: loginUrl.toString(),
+    callbackUrlScheme: 'multido',
+  );
+
+  final callbackUri = Uri.parse(callback);
+
+  final error = callbackUri.queryParameters['error'];
+
+  if (error != null) {
+    throw ApiException('Google sign-in failed: $error');
+  }
+
+  final code = callbackUri.queryParameters['code'];
+
+  if (code == null || code.isEmpty) {
+    throw const ApiException('No authorization code received.');
+  }
+
+  // Exchange the one-time code for JWT tokens.
+  final response = await _api.post<Map<String, dynamic>>(
+    Api.googleNativeExchange,
+    body: {'code': code},
+    parse: (data) => Map<String, dynamic>.from(data as Map),
+  );
+
+  final accessToken = response['access_token'] as String?;
+  final refreshToken = response['refresh_token'] as String?;
+
+  if (accessToken == null || refreshToken == null) {
+    throw const ApiException('Invalid token response.');
+  }
+
+  return signInWithTokens(
+    access: accessToken,
+    refresh: refreshToken,
+  );
+}
+
 
   /// Parses a deep link URI if it matches `multido://auth/callback`.
   /// Normalizes query parameter keys to tolerate leading whitespace in

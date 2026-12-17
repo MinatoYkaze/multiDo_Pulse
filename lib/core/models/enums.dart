@@ -17,7 +17,8 @@ enum Role {
   admin,
   member;
 
-  bool get canManageMembers => this == owner || this == admin;
+  bool get canManageTasks => this == owner || this == admin;
+  bool get canManageMembers => this == owner;
   bool get isOwner => this == owner;
   String toJson() => name;
   static Role fromJson(dynamic v) => enumByName(Role.values, v, Role.member);

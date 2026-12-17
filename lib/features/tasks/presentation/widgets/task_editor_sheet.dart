@@ -33,6 +33,7 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
   late final TextEditingController _notes =
       TextEditingController(text: widget.task?.description ?? '');
   late Priority _priority = widget.task?.priority ?? Priority.medium;
+  late int? _estimatedDuration = widget.task?.estimatedDuration;
   DateTime? _date; // date part only
   TimeOfDay? _time;
 
@@ -62,10 +63,11 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
 
   Future<void> _pickDate() async {
     final today = TaskFmt.startOfToday();
+    final first = _date != null && _date!.isBefore(today) ? _date! : today;
     final d = await showDatePicker(
       context: context,
       initialDate: _date ?? today,
-      firstDate: today.subtract(const Duration(days: 365)),
+      firstDate: first,
       lastDate: today.add(const Duration(days: 365 * 5)),
     );
     if (d != null) setState(() => _date = d);
@@ -90,6 +92,7 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
       description: notes.isEmpty ? (had ? '' : null) : notes,
       priority: _priority,
       dueDate: _due,
+      estimatedDuration: _estimatedDuration,
       clearDueDate: _due == null,
       isCompleted: widget.task?.isCompleted,
     ));
@@ -191,6 +194,27 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
                                 _date = null;
                                 _time = null;
                               })),
+                  ]),
+                  const SizedBox(height: 16),
+                  _Label('ESTIMATED DURATION', p, t),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final mins in const [15, 30, 60, 120])
+                      _Chip(
+                        mins >= 60 ? '${mins ~/ 60}h' : '${mins}m',
+                        icon: Icons.timer_outlined,
+                        selected: _estimatedDuration == mins,
+                        onTap: () => setState(() {
+                          _estimatedDuration =
+                              _estimatedDuration == mins ? null : mins;
+                        }),
+                      ),
+                    if (_estimatedDuration != null)
+                      _Chip('Clear',
+                          icon: Icons.close_rounded,
+                          selected: false,
+                          onTap: () =>
+                              setState(() => _estimatedDuration = null)),
                   ]),
                   const SizedBox(height: 22),
                   Row(children: [

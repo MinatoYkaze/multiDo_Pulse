@@ -138,8 +138,9 @@ class _GroupTaskEditorSheetState extends ConsumerState<GroupTaskEditorSheet> {
                     _desc.text.trim().isEmpty ? null : _desc.text.trim(),
                 priority: _priority,
                 dueDate: _due,
-                assignedTo:
-                    widget.canAssign ? _assignedTo : widget.task!.assignedTo,
+                assigneeIds: widget.canAssign && _assignedTo != null
+                    ? [_assignedTo!]
+                    : null,
               ),
             );
         if (mounted) Navigator.of(context).pop(updated);
@@ -153,7 +154,10 @@ class _GroupTaskEditorSheetState extends ConsumerState<GroupTaskEditorSheet> {
                     _desc.text.trim().isEmpty ? null : _desc.text.trim(),
                 priority: _priority,
                 dueDate: _due,
-                assignedTo: _assignedTo ?? (widget.members.isNotEmpty ? widget.members.first.userId : 1),
+                assigneeIds: [
+                  _assignedTo ??
+                      (widget.members.isNotEmpty ? widget.members.first.userId : 1)
+                ],
               ),
             );
         if (mounted) Navigator.of(context).pop(created);

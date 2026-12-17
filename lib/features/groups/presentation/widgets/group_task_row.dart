@@ -19,17 +19,23 @@ class GroupTaskRow extends StatefulWidget {
     required this.index,
     required this.rich,
     this.assignee,
-    required this.onToggle,
+    this.members = const [],
+    this.currentUserId,
+    this.onToggle,
     required this.onOpen,
-    required this.onEdit,
-    required this.onDelete,
+    this.onEdit,
+    this.onDelete,
   });
   final GroupTaskResponse task;
   final int index;
   final bool rich;
   final GroupMemberResponse? assignee;
-  final VoidCallback onToggle, onOpen, onEdit;
-  final Future<bool> Function() onDelete;
+  final List<GroupMemberResponse> members;
+  final int? currentUserId;
+  final VoidCallback? onToggle;
+  final VoidCallback onOpen;
+  final VoidCallback? onEdit;
+  final Future<bool> Function()? onDelete;
 
   @override
   State<GroupTaskRow> createState() => _GroupTaskRowState();
@@ -39,6 +45,8 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
   bool _removing = false;
 
   Future<void> _confirmDelete() async {
+    final deleteFn = widget.onDelete;
+    if (deleteFn == null) return;
     final t = widget.task;
     final ok = await showConfirmDialog(
       context,
@@ -55,7 +63,7 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
     if (!ok || !mounted) return;
     setState(() => _removing = true);
     await Future<void>.delayed(const Duration(milliseconds: 280));
-    final done = await widget.onDelete();
+    final done = await deleteFn();
     if (!done && mounted) setState(() => _removing = false);
   }
 
@@ -65,12 +73,17 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
     final t = Theme.of(context).textTheme;
     final task = widget.task;
     final done = task.isCompleted;
+    final myAssignment = task.assignmentFor(widget.currentUserId);
+    final canToggle = widget.onToggle != null && myAssignment != null;
+    final checkValue = myAssignment != null ? myAssignment.completed : done;
     final radius = BorderRadius.circular(p.isTerminal ? 4 : 14);
     final due = task.dueDate;
     final overdue = !done &&
         due != null &&
         (TaskFmt.hasTime(due) ? due.isBefore(DateTime.now()) : due.isBefore(TaskFmt.startOfToday()));
-    final name = widget.assignee?.displayName ?? task.assigneeName;
+    final memberMap = {for (final m in widget.members) m.userId: m};
+    final assignees = task.assignees;
+    final fallbackName = widget.assignee?.displayName ?? task.assigneeName;
 
     final card = AnimatedOpacity(
       duration: const Duration(milliseconds: 250),
@@ -85,8 +98,23 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: AnimatedCheck(
-                      value: done, onChanged: widget.onToggle, size: 20, rich: widget.rich),
+                  child: canToggle
+                      ? AnimatedCheck(
+                          value: checkValue,
+                          onChanged: widget.onToggle!,
+                          size: 20,
+                          rich: widget.rich,
+                        )
+                      : Opacity(
+                          opacity: 0.55,
+                          child: Icon(
+                            done
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 20,
+                            color: done ? p.accent : p.textMuted,
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -130,15 +158,77 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
                     : Colors.black.withValues(alpha: 0.025),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: Row(children: [
-                  if (name != null) ...[
+                  if (assignees.isNotEmpty) ...[
+                    SizedBox(
+                      height: 22,
+                      width: 22.0 +
+                          ((assignees.length.clamp(1, 3) - 1) * 14.0) +
+                          (assignees.length > 3 ? 20.0 : 0.0),
+                      child: Stack(children: [
+                        for (var i = 0; i < assignees.take(3).length; i++)
+                          Positioned(
+                            left: i * 14.0,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: assignees[i].completed ? p.accent : p.surface1,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: UserAvatar(
+                                user: memberMap[assignees[i].userId] != null
+                                    ? memberAsUser(memberMap[assignees[i].userId]!)
+                                    : UserPost(
+                                        email: '',
+                                        name: assignees[i].username,
+                                      ),
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        if (assignees.length > 3)
+                          Positioned(
+                            left: 3 * 14.0,
+                            child: Container(
+                              width: 20,
+                              height: 20,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: p.surface3,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: p.surface1, width: 1.5),
+                              ),
+                              child: Text('+${assignees.length - 3}',
+                                  style: t.labelSmall?.copyWith(fontSize: 9)),
+                            ),
+                          ),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        assignees.length == 1
+                            ? assignees.first.username
+                            : '${task.completedAssigneesCount}/${assignees.length} done',
+                        overflow: TextOverflow.ellipsis,
+                        style: t.labelSmall?.copyWith(
+                          color: task.completedAssigneesCount == assignees.length
+                              ? p.accent
+                              : p.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ] else if (fallbackName != null) ...[
                     UserAvatar(
                         user: widget.assignee != null
                             ? memberAsUser(widget.assignee!)
-                            : UserPost(email: '', name: name),
+                            : UserPost(email: '', name: fallbackName),
                         size: 20),
                     const SizedBox(width: 8),
                     Flexible(
-                        child: Text(name,
+                        child: Text(fallbackName,
                             overflow: TextOverflow.ellipsis, style: t.labelSmall)),
                   ] else ...[
                     Icon(Icons.person_outline_rounded, size: 16, color: p.textMuted),
@@ -170,40 +260,48 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
       ),
     );
 
+    final hasEndActions = widget.onEdit != null || widget.onDelete != null;
     final slidable = Slidable(
       key: ValueKey('slide-gt-${task.id}'),
       dragStartBehavior: DragStartBehavior.start,
-      startActionPane: ActionPane(
-        motion: const BehindMotion(),
-        extentRatio: 0.26,
-        children: [
-          _Act(
-            icon: done ? Icons.undo_rounded : Icons.check_rounded,
-            label: done ? 'Undo' : 'Done',
-            color: p.accent,
-            radius: radius,
-            onTap: widget.onToggle,
-          ),
-        ],
-      ),
-      endActionPane: ActionPane(
-        motion: const BehindMotion(),
-        extentRatio: 0.5,
-        children: [
-          _Act(
-              icon: Icons.edit_outlined,
-              label: 'Edit',
-              color: p.textPrimary,
-              radius: radius,
-              onTap: widget.onEdit),
-          _Act(
-              icon: Icons.delete_outline_rounded,
-              label: 'Delete',
-              color: Theme.of(context).colorScheme.error,
-              radius: radius,
-              onTap: _confirmDelete),
-        ],
-      ),
+      startActionPane: canToggle
+          ? ActionPane(
+              motion: const BehindMotion(),
+              extentRatio: 0.26,
+              children: [
+                _Act(
+                  icon: checkValue ? Icons.undo_rounded : Icons.check_rounded,
+                  label: checkValue ? 'Undo' : 'Done',
+                  color: p.accent,
+                  radius: radius,
+                  onTap: widget.onToggle!,
+                ),
+              ],
+            )
+          : null,
+      endActionPane: hasEndActions
+          ? ActionPane(
+              motion: const BehindMotion(),
+              extentRatio:
+                  (widget.onEdit != null && widget.onDelete != null) ? 0.5 : 0.26,
+              children: [
+                if (widget.onEdit != null)
+                  _Act(
+                      icon: Icons.edit_outlined,
+                      label: 'Edit',
+                      color: p.textPrimary,
+                      radius: radius,
+                      onTap: widget.onEdit!),
+                if (widget.onDelete != null)
+                  _Act(
+                      icon: Icons.delete_outline_rounded,
+                      label: 'Delete',
+                      color: Theme.of(context).colorScheme.error,
+                      radius: radius,
+                      onTap: _confirmDelete),
+              ],
+            )
+          : null,
       child: card,
     );
 

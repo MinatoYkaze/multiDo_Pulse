@@ -80,7 +80,30 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
     if (d == null) return;
     await _run(() => ref
         .read(groupTasksProvider(widget.groupId).notifier)
-        .edit(t, d.toUpdate(null)));
+        .edit(t, d.toUpdate()));
+  }
+
+  Future<void> _toggleMyAssignment(GroupTaskResponse task, bool canViewAll) async {
+    try {
+      final h = ref.read(hapticsProvider);
+      final myId = ref.read(myUserIdProvider);
+      final mineDone = task.assignmentFor(myId)?.completed ?? false;
+      if (!mineDone) {
+        h.success();
+        ref.read(audioFxProvider).playChime();
+      } else {
+        h.light();
+      }
+    } catch (_) {}
+    if (canViewAll) {
+      await _run(() => ref
+          .read(groupTasksProvider(widget.groupId).notifier)
+          .toggleMyAssignment(task));
+    } else {
+      await _run(() => ref
+          .read(myGroupTasksProvider(widget.groupId).notifier)
+          .toggleMyAssignment(task));
+    }
   }
 
   Future<void> _delete(GroupTaskResponse t) async {
@@ -131,10 +154,15 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
-    final tasks = ref.watch(groupTasksProvider(widget.groupId)).valueOrNull;
+    final policy = ref.watch(groupPermissionProvider(widget.groupId));
+    final myId = ref.watch(myUserIdProvider);
+    final tasks = policy.canViewAllTasks
+        ? ref.watch(groupTasksProvider(widget.groupId)).valueOrNull
+        : ref.watch(myGroupTasksProvider(widget.groupId)).valueOrNull;
     final task = tasks?.firstWhereOrNull((x) => x.id == widget.taskId);
     final subs = ref.watch(groupSubtasksProvider(_key));
     final members = ref.watch(groupMembersProvider(widget.groupId)).valueOrNull ?? const [];
+    final memberMap = {for (final m in members) m.userId: m};
 
     if (task == null) {
       return Container(
@@ -143,8 +171,11 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
         child: Center(child: CircularProgressIndicator(color: p.accent)),
       );
     }
-    final assignee = members.firstWhereOrNull((m) => m.userId == task.assignedTo);
-    final name = assignee?.displayName ?? task.assigneeName;
+    final myAssignment = task.assignmentFor(myId);
+    final canToggleMine = policy.canToggleTaskStatus(task) && myAssignment != null;
+    final canEdit = policy.canEditTask(task);
+    final canDelete = policy.canDeleteTask;
+    final canManageSubs = policy.canManageSubtasks(task);
     final list = subs.valueOrNull ?? const <GroupSubtaskResponse>[];
     final done = list.where((s) => s.isCompleted).length;
     final progress = list.isEmpty ? 0.0 : done / list.length;
@@ -173,11 +204,35 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
               ),
               Row(children: [
                 PriorityBadge(priority: task.priority),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (task.isCompleted ? p.accent : p.surface3)
+                        .withValues(alpha: task.isCompleted ? 0.16 : 1.0),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    task.isCompleted ? 'COMPLETED' : 'IN PROGRESS',
+                    style: t.labelSmall?.copyWith(
+                      color: task.isCompleted ? p.accent : p.textMuted,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
                 const Spacer(),
-                _IconBtn(icon: Icons.edit_outlined, onTap: () => _edit(task)),
-                const SizedBox(width: 6),
-                _IconBtn(icon: Icons.delete_outline_rounded, danger: true, onTap: () => _delete(task)),
-                const SizedBox(width: 6),
+                if (canEdit) ...[
+                  _IconBtn(icon: Icons.edit_outlined, onTap: () => _edit(task)),
+                  const SizedBox(width: 6),
+                ],
+                if (canDelete) ...[
+                  _IconBtn(
+                      icon: Icons.delete_outline_rounded,
+                      danger: true,
+                      onTap: () => _delete(task)),
+                  const SizedBox(width: 6),
+                ],
                 _IconBtn(icon: Icons.close_rounded, onTap: () => Navigator.of(context).pop()),
               ]),
               const SizedBox(height: 14),
@@ -187,22 +242,20 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: AnimatedCheck(
-                      value: task.isCompleted,
-                      size: 24,
-                      onChanged: () {
-                        try {
-                          final h = ref.read(hapticsProvider);
-                          if (!task.isCompleted) {
-                            h.success();
-                            ref.read(audioFxProvider).playChime();
-                          } else {
-                            h.light();
-                          }
-                        } catch (_) {}
-                        _run(() => ref.read(groupTasksProvider(widget.groupId).notifier).toggle(task));
-                      },
-                    ),
+                    child: canToggleMine
+                        ? AnimatedCheck(
+                            value: myAssignment.completed,
+                            size: 24,
+                            onChanged: () =>
+                                _toggleMyAssignment(task, policy.canViewAllTasks),
+                          )
+                        : Icon(
+                            task.isCompleted
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 24,
+                            color: task.isCompleted ? p.accent : p.textMuted,
+                          ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -217,32 +270,136 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
                         Text(task.description!.trim(),
                             style: t.bodyMedium?.copyWith(height: 1.5)),
                       ],
-                      const SizedBox(height: 12),
-                      Wrap(spacing: 14, runSpacing: 8, children: [
+                      if (task.dueDate != null) ...[
+                        const SizedBox(height: 10),
                         Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (name != null)
-                            UserAvatar(
-                                user: assignee != null
-                                    ? memberAsUser(assignee)
-                                    : UserPost(email: '', name: name),
-                                size: 20)
-                          else
-                            Icon(Icons.person_outline_rounded, size: 16, color: p.textMuted),
-                          const SizedBox(width: 6),
-                          Text(name ?? 'Unassigned', style: t.labelMedium),
+                          Icon(Icons.alarm_rounded, size: 14, color: p.accent),
+                          const SizedBox(width: 4),
+                          Text(TaskFmt.dueLabel(task.dueDate!), style: t.labelMedium),
                         ]),
-                        if (task.dueDate != null)
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.alarm_rounded, size: 14, color: p.accent),
-                            const SizedBox(width: 4),
-                            Text(TaskFmt.dueLabel(task.dueDate!), style: t.labelMedium),
-                          ]),
-                      ]),
+                      ],
+                      if (canToggleMine) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                _toggleMyAssignment(task, policy.canViewAllTasks),
+                            icon: Icon(
+                              myAssignment.completed
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 18,
+                              color: myAssignment.completed ? p.accent : p.textMuted,
+                            ),
+                            label: Text(
+                              myAssignment.completed
+                                  ? 'YOUR ASSIGNMENT IS COMPLETE'
+                                  : 'MARK MY ASSIGNMENT COMPLETE',
+                              style: t.labelMedium?.copyWith(
+                                color: myAssignment.completed ? p.accent : p.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ]),
                   ),
                 ]),
               ),
               const SizedBox(height: 12),
+              if (task.assignees.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: AppDecor.card(p),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text('ASSIGNEES',
+                          style: t.labelSmall?.copyWith(
+                              color: p.textMuted, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                            color: p.surface3, borderRadius: BorderRadius.circular(999)),
+                        child: Text(
+                            '${task.completedAssigneesCount}/${task.assignees.length}',
+                            style: t.labelSmall?.copyWith(
+                                color: p.accent, fontWeight: FontWeight.w700)),
+                      ),
+                      const Spacer(),
+                      if (canEdit)
+                        GestureDetector(
+                          onTap: () => _edit(task),
+                          child: Text('Manage',
+                              style: t.labelSmall?.copyWith(
+                                  color: p.accent, fontWeight: FontWeight.w700)),
+                        ),
+                    ]),
+                    const SizedBox(height: 10),
+                    LayoutBuilder(
+                      builder: (_, c) => Container(
+                        height: 6,
+                        decoration: BoxDecoration(
+                            color: p.surface3, borderRadius: BorderRadius.circular(999)),
+                        alignment: Alignment.centerLeft,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 350),
+                          curve: Curves.easeOutCubic,
+                          width: c.maxWidth * task.assigneeProgress,
+                          decoration: BoxDecoration(
+                              color: p.accent, borderRadius: BorderRadius.circular(999)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final a in task.assignees)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(children: [
+                          UserAvatar(
+                            user: memberMap[a.userId] != null
+                                ? memberAsUser(memberMap[a.userId]!)
+                                : UserPost(email: '', name: a.username),
+                            size: 26,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              a.userId == myId ? '${a.username} (you)' : a.username,
+                              style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: (a.completed ? p.accent : p.surface3)
+                                  .withValues(alpha: a.completed ? 0.14 : 1.0),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(
+                                a.completed ? Icons.check_rounded : Icons.schedule_rounded,
+                                size: 12,
+                                color: a.completed ? p.accent : p.textMuted,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                a.completed ? 'Done' : 'Pending',
+                                style: t.labelSmall?.copyWith(
+                                  color: a.completed ? p.accent : p.textMuted,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                  ]),
+                ),
+                const SizedBox(height: 12),
+              ],
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: AppDecor.card(p),
@@ -345,7 +502,7 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
                           ),
                       ]),
                     ),
-                  if (_adding)
+                  if (canManageSubs && _adding)
                     Container(
                       padding: const EdgeInsets.only(left: 12, right: 4),
                       decoration: BoxDecoration(
@@ -374,7 +531,7 @@ class _GroupTaskSheetState extends ConsumerState<GroupTaskSheet> {
                             icon: Icon(Icons.arrow_upward_rounded, color: p.accent)),
                       ]),
                     )
-                  else
+                  else if (canManageSubs)
                     GestureDetector(
                       onTap: () {
                         setState(() => _adding = true);

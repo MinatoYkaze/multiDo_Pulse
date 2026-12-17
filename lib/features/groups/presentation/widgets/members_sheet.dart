@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/models/models.dart';
-import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_palette.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -21,9 +19,9 @@ Color roleColor(BuildContext c, Role r) => switch (r) {
 
 String _roleLabel(Role r) => r.name.toUpperCase();
 
-/// Members list: roles, remove (managers only), invite, leave.
+/// Members list: roles, promote/demote (owner only), remove (owner only), invite, leave.
 /// Resolves `true` when the current user left the workspace.
-class MembersSheet extends ConsumerWidget {
+class MembersSheet extends ConsumerStatefulWidget {
   const MembersSheet({super.key, required this.groupId});
   final int groupId;
 
@@ -38,15 +36,69 @@ class MembersSheet extends ConsumerWidget {
       );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MembersSheet> createState() => _MembersSheetState();
+}
+
+class _MembersSheetState extends ConsumerState<MembersSheet> {
+  int? _busyUserId;
+
+  int get groupId => widget.groupId;
+
+  Future<void> _changeRole(GroupMemberResponse m, Role targetRole) async {
+    if (_busyUserId != null) return;
+    final promoting = targetRole == Role.admin;
+    final ok = await showConfirmDialog(
+      context,
+      title: promoting ? 'Promote to Admin?' : 'Demote to Member?',
+      message: TextSpan(children: [
+        TextSpan(
+            text: m.displayName,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+        TextSpan(
+          text: promoting
+              ? ' will become the group Admin and can create, edit, and assign tasks. Only one Admin is allowed per group.'
+              : ' will become a regular Member and will only see tasks assigned to them.',
+        ),
+      ]),
+      confirmLabel: promoting ? 'Promote to Admin' : 'Demote to Member',
+      icon: promoting ? Icons.admin_panel_settings_outlined : Icons.person_outline_rounded,
+      confirmIcon: promoting ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busyUserId = m.userId);
+    try {
+      await ref
+          .read(groupMembersProvider(groupId).notifier)
+          .updateRole(m, targetRole);
+      ref.read(hapticsProvider).success();
+      if (mounted) {
+        showAppSnack(
+          context,
+          '${m.displayName} is now ${promoting ? 'Admin' : 'Member'}.',
+          bottom: 24,
+        );
+      }
+    } catch (e) {
+      ref.read(hapticsProvider).heavy();
+      if (mounted) {
+        showAppSnack(context, ApiException.from(e).message, error: true, bottom: 24);
+      }
+    } finally {
+      if (mounted) setState(() => _busyUserId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
     final async = ref.watch(groupMembersProvider(groupId));
     final role = ref.watch(myRoleProvider(groupId));
+    final policy = ref.watch(groupPermissionProvider(groupId));
     final myId = ref.watch(myUserIdProvider);
-    final canManage = role?.canManageMembers ?? false;
 
     Future<void> remove(GroupMemberResponse m) async {
+      if (_busyUserId != null) return;
       final ok = await showConfirmDialog(
         context,
         title: 'Remove Member?',
@@ -60,14 +112,17 @@ class MembersSheet extends ConsumerWidget {
         icon: Icons.person_remove_alt_1_rounded,
         confirmIcon: Icons.person_remove_outlined,
       );
-      if (!ok || !context.mounted) return;
+      if (!ok || !mounted) return;
+      setState(() => _busyUserId = m.userId);
       try {
         await ref.read(groupMembersProvider(groupId).notifier).remove(m);
         ref.read(hapticsProvider).medium();
       } catch (e) {
-        if (context.mounted) {
+        if (mounted) {
           showAppSnack(context, ApiException.from(e).message, error: true, bottom: 24);
         }
+      } finally {
+        if (mounted) setState(() => _busyUserId = null);
       }
     }
 
@@ -81,13 +136,13 @@ class MembersSheet extends ConsumerWidget {
         icon: Icons.logout_rounded,
         confirmIcon: Icons.logout_rounded,
       );
-      if (!ok || !context.mounted) return;
+      if (!ok || !mounted) return;
       try {
         await ref.read(groupMembersProvider(groupId).notifier).leave();
         ref.read(hapticsProvider).heavy();
-        if (context.mounted) Navigator.of(context).pop(true);
+        if (mounted) Navigator.of(context).pop(true);
       } catch (e) {
-        if (context.mounted) {
+        if (mounted) {
           showAppSnack(context, ApiException.from(e).message, error: true, bottom: 24);
         }
       }
@@ -114,7 +169,7 @@ class MembersSheet extends ConsumerWidget {
                     'Team${async.valueOrNull == null ? '' : ' · ${async.valueOrNull!.length}'}',
                     style: t.titleMedium),
               ),
-              if (canManage)
+              if (policy.canInviteMembers)
                 TextButton.icon(
                   onPressed: () => InviteSheet.show(context, groupId),
                   icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
@@ -171,17 +226,90 @@ class MembersSheet extends ConsumerWidget {
                                   color: roleColor(context, m.role),
                                   fontWeight: FontWeight.w700)),
                         ),
-                        // owners can't be removed; admins can't remove other admins
-                        if (canManage &&
-                            m.userId != myId &&
-                            m.role != Role.owner &&
-                            (role == Role.owner || m.role == Role.member))
-                          IconButton(
-                            tooltip: 'Remove',
-                            onPressed: () => remove(m),
-                            icon: Icon(Icons.person_remove_outlined,
-                                size: 20, color: Theme.of(context).colorScheme.error),
+                        // Owner-only role & removal controls (never shown for owner or self).
+                        if (_busyUserId == m.userId)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 10),
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        else if (policy.canChangeMemberRole(m) ||
+                            policy.canRemoveMember(m))
+                          PopupMenuButton<String>(
+                            tooltip: 'Member actions',
+                            icon: Icon(Icons.more_vert_rounded,
+                                size: 20, color: p.textMuted),
+                            color: p.surface2,
+                            onSelected: (action) {
+                              if (action == 'promote') {
+                                _changeRole(m, Role.admin);
+                              } else if (action == 'demote') {
+                                _changeRole(m, Role.member);
+                              } else if (action == 'remove') {
+                                remove(m);
+                              }
+                            },
+                            itemBuilder: (ctx) => [
+                              if (policy.canChangeMemberRole(m) &&
+                                  m.role == Role.member)
+                                PopupMenuItem(
+                                  value: 'promote',
+                                  child: Row(children: [
+                                    Icon(Icons.arrow_upward_rounded,
+                                        size: 18, color: p.accent),
+                                    const SizedBox(width: 10),
+                                    const Text('Promote to Admin'),
+                                  ]),
+                                ),
+                              if (policy.canChangeMemberRole(m) &&
+                                  m.role == Role.admin)
+                                PopupMenuItem(
+                                  value: 'demote',
+                                  child: Row(children: [
+                                    Icon(Icons.arrow_downward_rounded,
+                                        size: 18, color: p.textPrimary),
+                                    const SizedBox(width: 10),
+                                    const Text('Demote to Member'),
+                                  ]),
+                                ),
+                              if (policy.canRemoveMember(m))
+                                PopupMenuItem(
+                                  value: 'remove',
+                                  child: Row(children: [
+                                    Icon(Icons.person_remove_outlined,
+                                        size: 18,
+                                        color: Theme.of(ctx).colorScheme.error),
+                                    const SizedBox(width: 10),
+                                    Text('Remove member',
+                                        style: TextStyle(
+                                            color:
+                                                Theme.of(ctx).colorScheme.error)),
+                                  ]),
+                                ),
+                            ],
                           ),
+                      ]),
+                    ),
+                  if (members.length <= 1)
+                    Container(
+                      margin: const EdgeInsets.only(top: 4, bottom: 8),
+                      padding: const EdgeInsets.all(14),
+                      decoration: AppDecor.card(p),
+                      child: Row(children: [
+                        Icon(Icons.group_add_outlined,
+                            size: 20, color: p.textMuted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            policy.canInviteMembers
+                                ? 'No other members yet. Tap Invite to add teammates.'
+                                : 'No other members in this workspace yet.',
+                            style: t.bodySmall?.copyWith(color: p.textMuted),
+                          ),
+                        ),
                       ]),
                     ),
                 ],
@@ -210,7 +338,7 @@ class MembersSheet extends ConsumerWidget {
   }
 }
 
-/// Invite by email + role; on success shows the acceptance link to share.
+/// Invite a registered user by email (in-app invitation).
 class InviteSheet extends ConsumerStatefulWidget {
   const InviteSheet({super.key, required this.groupId});
   final int groupId;
@@ -231,7 +359,7 @@ class InviteSheet extends ConsumerStatefulWidget {
 
 class _InviteSheetState extends ConsumerState<InviteSheet> {
   final _email = TextEditingController();
-  Role _role = Role.member;
+  Role _invitedRole = Role.member;
   bool _busy = false;
   String? _error;
   GroupInvitationResponse? _sent;
@@ -245,6 +373,7 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
   bool get _valid => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim());
 
   Future<void> _send() async {
+    if (_busy) return;
     if (!_valid) {
       setState(() => _error = 'Enter a valid email address.');
       return;
@@ -256,12 +385,21 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
     try {
       final inv = await ref
           .read(groupMembersProvider(widget.groupId).notifier)
-          .invite(_email.text.trim(), _role);
+          .invite(_email.text.trim(), _invitedRole);
       ref.read(hapticsProvider).success();
       if (mounted) setState(() => _sent = inv);
     } catch (e) {
       ref.read(hapticsProvider).heavy();
-      if (mounted) setState(() => _error = ApiException.from(e).message);
+      if (mounted) {
+        final apiErr = ApiException.from(e);
+        String msg = apiErr.message;
+        if (apiErr.statusCode == 404) {
+          msg = 'No registered user found with that email.';
+        } else if (apiErr.statusCode == 409 && msg.trim().isEmpty) {
+          msg = 'An invitation is already pending or an Admin already exists.';
+        }
+        setState(() => _error = msg);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -272,7 +410,6 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
     final sent = _sent;
-    final link = sent?.token;
 
     return AnimatedPadding(
       duration: const Duration(milliseconds: 150),
@@ -294,7 +431,7 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                         const SizedBox(height: 12),
                         Text('Invitation sent', style: t.titleMedium),
                         const SizedBox(height: 4),
-                        Text('${sent.email} · ${_roleLabel(sent.role)}',
+                        Text('${_email.text.trim()} · ${_roleLabel(sent.invitedRole)}',
                             style: t.bodySmall?.copyWith(color: p.textMuted)),
                         const SizedBox(height: 16),
                         Container(
@@ -305,38 +442,12 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Sent to collaborator. They can review and accept it in their Invitations inbox.',
+                                'Sent in-app. They can review and accept or reject it in their Invitations inbox.',
                                 style: t.bodySmall?.copyWith(color: p.textMuted),
                               ),
                             ),
                           ]),
                         ),
-                        if (link != null) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: AppDecor.card(p),
-                            child: Row(children: [
-                              Expanded(
-                                child: Text(link,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: t.bodySmall),
-                              ),
-                              IconButton(
-                                tooltip: 'Copy link',
-                                icon: Icon(Icons.copy_rounded, size: 18, color: p.accent),
-                                onPressed: () async {
-                                  await Clipboard.setData(ClipboardData(text: link));
-                                  ref.read(hapticsProvider).light();
-                                  if (context.mounted) {
-                                    showAppSnack(context, 'Invite link copied', bottom: 24);
-                                  }
-                                },
-                              ),
-                            ]),
-                          ),
-                        ],
                         const SizedBox(height: 16),
                         Row(children: [
                           Expanded(
@@ -372,12 +483,13 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                         const SizedBox(height: 14),
                         Text('Invite to workspace', style: t.titleMedium),
                         const SizedBox(height: 4),
-                        Text('They will receive a link to join.',
+                        Text('Enter the email of a registered MultiDo user. They will receive an in-app invitation.',
                             style: t.bodySmall?.copyWith(color: p.textMuted)),
                         const SizedBox(height: 14),
                         TextField(
                           controller: _email,
                           autofocus: true,
+                          enabled: !_busy,
                           keyboardType: TextInputType.emailAddress,
                           autocorrect: false,
                           decoration: InputDecoration(
@@ -385,40 +497,84 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                           onChanged: (_) => _error == null ? null : setState(() => _error = null),
                           onSubmitted: (_) => _send(),
                         ),
-                        const SizedBox(height: 14),
-                        Text('ROLE',
-                            style: t.labelSmall?.copyWith(color: p.textMuted, letterSpacing: 1.4)),
+                        const SizedBox(height: 16),
+                        Text('INVITED ROLE',
+                            style: t.labelSmall?.copyWith(
+                                color: p.textMuted,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700)),
                         const SizedBox(height: 8),
                         Row(children: [
-                          for (final r in [Role.member, Role.admin]) ...[
+                          for (final r in const [Role.member, Role.admin]) ...[
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => setState(() => _role = r),
+                                onTap: _busy
+                                    ? null
+                                    : () => setState(() => _invitedRole = r),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 200),
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 11, horizontal: 10),
                                   decoration: BoxDecoration(
-                                    color: _role == r ? p.accent.withValues(alpha: 0.12) : p.surface1,
-                                    borderRadius: BorderRadius.circular(p.isTerminal ? 4 : 12),
-                                    border: Border.all(color: _role == r ? p.accent : p.border),
+                                    color: _invitedRole == r
+                                        ? roleColor(context, r)
+                                            .withValues(alpha: 0.14)
+                                        : p.surface1,
+                                    borderRadius: BorderRadius.circular(
+                                        p.isTerminal ? 4 : 12),
+                                    border: Border.all(
+                                        color: _invitedRole == r
+                                            ? roleColor(context, r)
+                                            : p.border),
                                   ),
-                                  child: Text(_roleLabel(r),
-                                      style: t.labelMedium?.copyWith(
-                                          color: _role == r ? p.accent : p.textMuted,
-                                          fontWeight: FontWeight.w700)),
+                                  child: Column(children: [
+                                    Text(_roleLabel(r),
+                                        style: t.labelMedium?.copyWith(
+                                            color: _invitedRole == r
+                                                ? (r == Role.member
+                                                    ? p.textPrimary
+                                                    : roleColor(context, r))
+                                                : p.textMuted,
+                                            fontWeight: FontWeight.w700)),
+                                  ]),
                                 ),
                               ),
                             ),
                             if (r == Role.member) const SizedBox(width: 8),
                           ],
                         ]),
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: p.surface2,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Text(
+                            _invitedRole == Role.admin
+                                ? 'Admin: Can view all group tasks, create/edit tasks, and manage assignees. Max 1 Admin per group.'
+                                : 'Member: Can view and complete tasks assigned to them, and manage subtasks on their tasks.',
+                            style: t.bodySmall?.copyWith(
+                                color: p.textMuted, fontSize: 12),
+                          ),
+                        ),
                         const SizedBox(height: 20),
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
                               onPressed: _busy ? null : _send,
-                              child: Text(_busy ? 'SENDING…' : 'SEND INVITATION')),
+                              child: _busy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text('SEND INVITATION')),
                         ),
                       ],
                     ),

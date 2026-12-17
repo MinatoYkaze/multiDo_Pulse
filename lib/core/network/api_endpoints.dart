@@ -48,6 +48,8 @@ class Api {
   static String group(int id) => '/groups/$id';
   static String groupTasks(int g) => '/groups/$g/tasks';
   static String groupTask(int g, int t) => '/groups/$g/tasks/$t';
+  static String groupTaskMyAssignment(int g, int t) =>
+      '/groups/$g/tasks/$t/my-assignment';
   static String groupMyTasks(int g) => '/groups/$g/my-tasks';
   static String groupSubtasks(int g, int t) => '/groups/$g/tasks/$t/subtasks';
   static String groupSubtask(int g, int s) => '/groups/$g/tasks/subtasks/$s';
@@ -58,6 +60,8 @@ class Api {
       '/groups/invitations/$invitationId/respond';
   static String groupLeave(int g) => '/groups/$g/leave';
   static String groupMember(int g, int userId) => '/groups/$g/members/$userId';
+  static String groupMemberRole(int g, int userId) =>
+      '/groups/$g/members/$userId/role';
 
   // AI
   static const aiChat = '/ai/chat';

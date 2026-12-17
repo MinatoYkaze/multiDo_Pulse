@@ -7,32 +7,32 @@ import '../../../tasks/presentation/task_format.dart';
 import '../../../tasks/presentation/widgets/priority_badge.dart';
 
 class GroupTaskDraft {
-  const GroupTaskDraft(
-      {required this.title,
-      this.description,
-      required this.priority,
-      this.dueDate,
-      this.assignedTo});
+  const GroupTaskDraft({
+    required this.title,
+    this.description,
+    required this.priority,
+    this.dueDate,
+    required this.assigneeIds,
+  });
   final String title;
   final String? description;
   final Priority priority;
   final DateTime? dueDate;
-  final int? assignedTo;
+  final List<int> assigneeIds;
 
   GroupTasksCreate toCreate() => GroupTasksCreate(
       title: title,
       description: description,
       priority: priority,
       dueDate: dueDate,
-      assignedTo: assignedTo);
+      assigneeIds: assigneeIds);
 
-  GroupTaskUpdate toUpdate(bool? completed) => GroupTaskUpdate(
+  GroupTaskUpdate toUpdate() => GroupTaskUpdate(
       title: title,
       description: description,
       priority: priority,
       dueDate: dueDate,
-      assignedTo: assignedTo,
-      isCompleted: completed);
+      assigneeIds: assigneeIds);
 }
 
 UserPost memberAsUser(GroupMemberResponse m) =>
@@ -68,12 +68,30 @@ class _GroupTaskEditorSheetState extends State<GroupTaskEditorSheet> {
   late final _title = TextEditingController(text: widget.task?.title ?? '');
   late final _notes = TextEditingController(text: widget.task?.description ?? '');
   late Priority _priority = widget.task?.priority ?? Priority.medium;
-  late int? _assignee = widget.task?.assignedTo ?? widget.defaultAssignee;
+  late final Set<int> _selectedIds = _initSelectedIds();
   DateTime? _date;
   TimeOfDay? _time;
   bool _showError = false;
 
   bool get _editing => widget.task != null;
+
+  Set<int> _initSelectedIds() {
+    final t = widget.task;
+    if (t != null) {
+      if (t.assignees.isNotEmpty) {
+        return t.assignees.map((a) => a.userId).toSet();
+      }
+      if (t.assignedTo != null) return {t.assignedTo!};
+    }
+    if (widget.defaultAssignee != null &&
+        widget.members.any((m) => m.userId == widget.defaultAssignee)) {
+      return {widget.defaultAssignee!};
+    }
+    if (widget.members.isNotEmpty) {
+      return {widget.members.first.userId};
+    }
+    return <int>{};
+  }
 
   @override
   void initState() {
@@ -98,10 +116,11 @@ class _GroupTaskEditorSheetState extends State<GroupTaskEditorSheet> {
 
   Future<void> _pickDate() async {
     final today = TaskFmt.startOfToday();
+    final first = _date != null && _date!.isBefore(today) ? _date! : today;
     final d = await showDatePicker(
       context: context,
       initialDate: _date ?? today,
-      firstDate: today.subtract(const Duration(days: 365)),
+      firstDate: first,
       lastDate: today.add(const Duration(days: 365 * 5)),
     );
     if (d != null) setState(() => _date = d);
@@ -110,15 +129,27 @@ class _GroupTaskEditorSheetState extends State<GroupTaskEditorSheet> {
   Future<void> _pickTime() async {
     final t = await showTimePicker(
         context: context, initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0));
-    if (t != null) setState(() {
-          _time = t;
-          _date ??= TaskFmt.startOfToday();
-        });
+    if (t != null) {
+      setState(() {
+        _time = t;
+        _date ??= TaskFmt.startOfToday();
+      });
+    }
+  }
+
+  void _toggleAssignee(int userId) {
+    setState(() {
+      if (_selectedIds.contains(userId)) {
+        _selectedIds.remove(userId);
+      } else {
+        _selectedIds.add(userId);
+      }
+    });
   }
 
   void _save() {
     final title = _title.text.trim();
-    if (title.isEmpty) {
+    if (title.isEmpty || _selectedIds.isEmpty) {
       setState(() => _showError = true);
       return;
     }
@@ -128,7 +159,7 @@ class _GroupTaskEditorSheetState extends State<GroupTaskEditorSheet> {
       description: notes.isEmpty ? null : notes,
       priority: _priority,
       dueDate: _due,
-      assignedTo: _assignee,
+      assigneeIds: _selectedIds.toList(),
     ));
   }
 
@@ -212,28 +243,68 @@ class _GroupTaskEditorSheetState extends State<GroupTaskEditorSheet> {
                 ],
               ]),
               const SizedBox(height: 16),
-              label('ASSIGNEE'),
-              SizedBox(
-                height: 40,
-                child: ListView(scrollDirection: Axis.horizontal, children: [
-                  if (_editing)
-                  _AssigneeChip(
-                    selected: _assignee == null,
-                    onTap: () => setState(() => _assignee = null),
-                    child: Text('Unassigned', style: t.labelMedium),
-                  ),
-                  for (final m in widget.members)
-                    _AssigneeChip(
-                      selected: _assignee == m.userId,
-                      onTap: () => setState(() => _assignee = m.userId),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        UserAvatar(user: memberAsUser(m), size: 22),
-                        const SizedBox(width: 6),
-                        Text(m.displayName.split(' ').first, style: t.labelMedium),
-                      ]),
+              Row(children: [
+                label('ASSIGNEES (${_selectedIds.length})'),
+                const Spacer(),
+                if (widget.members.length > 1)
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      if (_selectedIds.length == widget.members.length) {
+                        _selectedIds.clear();
+                      } else {
+                        _selectedIds
+                          ..clear()
+                          ..addAll(widget.members.map((m) => m.userId));
+                      }
+                    }),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        _selectedIds.length == widget.members.length
+                            ? 'Clear all'
+                            : 'Select all',
+                        style: t.labelSmall?.copyWith(
+                          color: p.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                ]),
-              ),
+                  ),
+              ]),
+              if (widget.members.isEmpty)
+                Text('No members found in this group.',
+                    style: t.bodySmall?.copyWith(color: p.textMuted))
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final m in widget.members)
+                      _AssigneeChip(
+                        selected: _selectedIds.contains(m.userId),
+                        onTap: () => _toggleAssignee(m.userId),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          UserAvatar(user: memberAsUser(m), size: 22),
+                          const SizedBox(width: 6),
+                          Text(m.displayName.split(' ').first, style: t.labelMedium),
+                          if (widget.task?.assignmentFor(m.userId)?.completed == true) ...[
+                            const SizedBox(width: 4),
+                            Icon(Icons.check_circle_rounded,
+                                size: 14, color: p.accent),
+                          ] else if (_selectedIds.contains(m.userId)) ...[
+                            const SizedBox(width: 4),
+                            Icon(Icons.check_rounded, size: 14, color: p.accent),
+                          ],
+                        ]),
+                      ),
+                  ],
+                ),
+              if (_showError && _selectedIds.isEmpty) ...[
+                const SizedBox(height: 6),
+                Text('Select at least one assignee.',
+                    style: t.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.error)),
+              ],
               const SizedBox(height: 16),
               label('DUE'),
               Row(children: [
@@ -291,7 +362,7 @@ class _AssigneeChip extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? p.accent.withValues(alpha: 0.12) : p.surface1,
