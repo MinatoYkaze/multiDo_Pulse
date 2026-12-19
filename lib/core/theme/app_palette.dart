@@ -122,59 +122,59 @@ class AppPalette extends ThemeExtension<AppPalette> {
     monoNumerics: true,
   );
 
-  // ── Obsidian Apple Precision Dark (Pure and blackest black #000000, fluid glass)
+  // ── Obsidian Apple Precision Dark (Exact Pulse / Cupertino dark tokens)
   static const apple = AppPalette(
     variant: AppThemeVariant.obsidianApplePrecision,
     isDark: true,
-    base: Color(0xFF000000), // Pure, blackest black
-    surface1: Color(0xFF101216), // Subtle elevated card over true black
-    surface2: Color(0xFF16181F),
-    surface3: Color(0xFF1E2028),
-    border: Color(0x1FFFFFFF), // rgba(255,255,255,.12)
-    accent: Color(0xFF39FF94),
-    onAccent: Color(0xFF000000),
-    accentGlow: Color(0x4039FF94), // rgba(57,255,148,.25)
-    warning: Color(0xFFFF6B6B),
-    warningBg: Color(0x1FC82A2A),
-    warningBorder: Color(0x40C82A2A),
-    textPrimary: Color(0xFFF4F4F6),
-    textMuted: Color(0xFF7E8494),
-    cardRadius: 24,
-    controlRadius: 20,
-    sheetRadius: 32,
-    pillRadius: 999,
+    base: Color(0xFF000000), // background / surface
+    surface1: Color(0xFF0B0E0F), // surface-container-low
+    surface2: Color(0xFF121718), // surface-container
+    surface3: Color(0xFF1A2122), // surface-container-high
+    border: Color(0xFF26302F), // outline-variant
+    accent: Color(0xFFBAF6ED), // primary
+    onAccent: Color(0xFF003733), // on-primary
+    accentGlow: Color(0x1FBAF6ED),
+    warning: Color(0xFFFFB4AB), // error
+    warningBg: Color(0xFF93000A), // error-container
+    warningBorder: Color(0x40FFB4AB),
+    textPrimary: Color(0xFFDCE4E6), // on-surface
+    textMuted: Color(0xFFBFC8C6), // on-surface-variant
+    cardRadius: 16, // lg
+    controlRadius: 10, // DEFAULT
+    sheetRadius: 24, // xl
+    pillRadius: 999, // full
     checkboxRadius: 10,
     checkboxIsCircle: true,
-    usesGlass: true,
-    fontFamily: null, // system SF on iOS / Roboto fallback elsewhere
+    usesGlass: false,
+    fontFamily: 'Inter',
     monoNumerics: false,
   );
 
-  // ── Obsidian Apple Precision Light (Crisp Apple white canvas & fluid cards)
+  // ── Obsidian Apple Precision Light (Clean light counterpart)
   static const appleLight = AppPalette(
     variant: AppThemeVariant.obsidianApplePrecision,
     isDark: false,
-    base: Color(0xFFF7F8FA),
+    base: Color(0xFFF6F9F9),
     surface1: Color(0xFFFFFFFF),
-    surface2: Color(0xFFFFFFFF),
-    surface3: Color(0xFFEBEEF2),
-    border: Color(0xFFE1E5EB),
-    accent: Color(0xFF00A854),
+    surface2: Color(0xFFEDF2F2),
+    surface3: Color(0xFFE1E8E8),
+    border: Color(0xFFD0D9D8),
+    accent: Color(0xFF25605A),
     onAccent: Color(0xFFFFFFFF),
-    accentGlow: Color(0x2000A854),
-    warning: Color(0xFFDC2626),
-    warningBg: Color(0x14DC2626),
-    warningBorder: Color(0x40DC2626),
-    textPrimary: Color(0xFF0F172A),
-    textMuted: Color(0xFF64748B),
-    cardRadius: 24,
-    controlRadius: 20,
-    sheetRadius: 32,
+    accentGlow: Color(0x2025605A),
+    warning: Color(0xFFBA1A1A),
+    warningBg: Color(0x14BA1A1A),
+    warningBorder: Color(0x40BA1A1A),
+    textPrimary: Color(0xFF121718),
+    textMuted: Color(0xFF56615F),
+    cardRadius: 16,
+    controlRadius: 10,
+    sheetRadius: 24,
     pillRadius: 999,
     checkboxRadius: 10,
     checkboxIsCircle: true,
-    usesGlass: true,
-    fontFamily: null,
+    usesGlass: false,
+    fontFamily: 'Inter',
     monoNumerics: false,
   );
 

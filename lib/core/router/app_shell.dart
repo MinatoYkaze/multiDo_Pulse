@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -31,114 +30,261 @@ class AppShell extends ConsumerWidget {
         context.go('/focus/milestone');
       }
     });
-    return Scaffold(
+    return PopScope(
+      canPop: shell.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && shell.currentIndex != 0) {
+          ref.read(hapticsProvider).selection();
+          shell.goBranch(0);
+        }
+      },
+      child: Scaffold(
       extendBody: true,
       resizeToAvoidBottomInset: false,
-      body: shell,
-      bottomNavigationBar: _GlassNavBar(
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 340),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) {
+          final slide = Tween<Offset>(
+            begin: const Offset(0, 0.04),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
+          final scale = Tween<double>(begin: 0.96, end: 1.0).animate(
+            CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+          );
+          return FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: slide,
+              child: ScaleTransition(scale: scale, child: child),
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey<int>(shell.currentIndex),
+          child: shell,
+        ),
+      ),
+      bottomNavigationBar: _LiquidNavBar(
         index: shell.currentIndex,
         onTap: (i) {
           ref.read(hapticsProvider).selection();
           shell.goBranch(i, initialLocation: i == shell.currentIndex);
         },
       ),
+      ),
     );
   }
 }
 
-class _GlassNavBar extends StatelessWidget {
-  const _GlassNavBar({required this.index, required this.onTap});
+class _LiquidNavBar extends StatelessWidget {
+  const _LiquidNavBar({required this.index, required this.onTap});
   final int index;
   final ValueChanged<int> onTap;
+
+  static const double _barHeight = 60.0;
+  static const double _bumpHeight = 22.0;
+  static const double _circleSize = 48.0;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    // Balanced vertical padding:
-    // Respect system safe area when present (e.g. mobile home indicator);
-    // When 0 (e.g. web/desktop), provide 12px bottom padding so items aren't pushed against the screen edge.
-    final bottomPadding = bottomInset > 0 ? bottomInset + 4.0 : 12.0;
+    final bottomPadding = bottomInset > 0 ? bottomInset : 10.0;
+    final totalHeight = _barHeight + _bumpHeight + bottomPadding;
 
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          decoration: BoxDecoration(
-            color: p.base.withValues(alpha: 0.85),
-            border: Border(top: BorderSide(color: p.border.withValues(alpha: 0.6))),
-          ),
-          padding: EdgeInsets.only(top: 8, bottom: bottomPadding),
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: _NavButton(
-                    item: _items[i],
-                    selected: i == index,
-                    onTap: () => onTap(i),
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: index.toDouble()),
+      duration: const Duration(milliseconds: 1200),
+      curve: Curves.easeOutCubic,
+      builder: (context, pos, _) {
+        return SizedBox(
+          height: totalHeight,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final tabWidth = width / _items.length;
+              final centerX = tabWidth * (pos + 0.5);
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _NavWavePainter(
+                        centerX: centerX,
+                        bumpHeight: _bumpHeight,
+                        color: p.surface1,
+                        borderColor: p.border,
+                      ),
+                    ),
                   ),
-                ),
-            ],
+                  // Floating active circle inside the wave bump
+                  Positioned(
+                    left: centerX - _circleSize / 2,
+                    top: _bumpHeight - (_circleSize * 0.36),
+                    child: IgnorePointer(
+                      child: Container(
+                        width: _circleSize,
+                        height: _circleSize,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color.lerp(p.accent, Colors.white, 0.32)!,
+                              p.accent,
+                              Color.lerp(p.accent, Colors.black, 0.16)!,
+                            ],
+                          ),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.35),
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: p.accentGlow,
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 10,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          _items[index].icon,
+                          size: 24,
+                          color: p.onAccent,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black.withValues(alpha: 0.28),
+                              offset: const Offset(0, 2),
+                              blurRadius: 3,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Tap targets & inactive icons
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: _bumpHeight,
+                    bottom: bottomPadding,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < _items.length; i++)
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => onTap(i),
+                              child: Center(
+                                child: AnimatedOpacity(
+                                  opacity: i == index ? 0.0 : 1.0,
+                                  duration: const Duration(milliseconds: 650),
+                                  child: Icon(
+                                    _items[i].icon,
+                                    size: 24,
+                                    color: p.textMuted,
+                                    shadows: [
+                                      Shadow(
+                                        color: Colors.black.withValues(alpha: 0.45),
+                                        offset: const Offset(0, 2),
+                                        blurRadius: 4,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _NavButton extends StatelessWidget {
-  const _NavButton(
-      {required this.item, required this.selected, required this.onTap});
-  final _NavItem item;
-  final bool selected;
-  final VoidCallback onTap;
+class _NavWavePainter extends CustomPainter {
+  const _NavWavePainter({
+    required this.centerX,
+    required this.bumpHeight,
+    required this.color,
+    required this.borderColor,
+  });
+
+  final double centerX;
+  final double bumpHeight;
+  final Color color;
+  final Color borderColor;
 
   @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final color = selected ? p.accent : p.textMuted;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(
-              color: selected ? p.accent.withValues(alpha: 0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(p.isTerminal ? 4 : 999),
-              boxShadow: selected
-                  ? [BoxShadow(color: p.accentGlow, blurRadius: 14)]
-                  : null,
-            ),
-            child: AnimatedScale(
-              scale: selected ? 1.08 : 1,
-              duration: const Duration(milliseconds: 220),
-              child: Icon(item.icon, size: 22, color: color),
-            ),
-          ),
-          const SizedBox(height: 3),
-          AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 220),
-            style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                  color: color,
-                  letterSpacing: 0.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-            child: Text(
-              item.label.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    const double spread = 58.0;
+    const double cp = 28.0;
+    final double y0 = bumpHeight;
+
+    final path = Path()
+      ..moveTo(0, y0)
+      ..lineTo(centerX - spread, y0)
+      ..cubicTo(
+        centerX - cp, y0,
+        centerX - cp, 0,
+        centerX, 0,
+      )
+      ..cubicTo(
+        centerX + cp, 0,
+        centerX + cp, y0,
+        centerX + spread, y0,
+      )
+      ..lineTo(size.width, y0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    final fillPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(path, fillPaint);
+
+    final edgePath = Path()
+      ..moveTo(0, y0)
+      ..lineTo(centerX - spread, y0)
+      ..cubicTo(
+        centerX - cp, y0,
+        centerX - cp, 0,
+        centerX, 0,
+      )
+      ..cubicTo(
+        centerX + cp, 0,
+        centerX + cp, y0,
+        centerX + spread, y0,
+      )
+      ..lineTo(size.width, y0);
+
+    final strokePaint = Paint()
+      ..color = borderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawPath(edgePath, strokePaint);
   }
+
+  @override
+  bool shouldRepaint(covariant _NavWavePainter old) =>
+      old.centerX != centerX ||
+      old.bumpHeight != bumpHeight ||
+      old.color != color ||
+      old.borderColor != borderColor;
 }

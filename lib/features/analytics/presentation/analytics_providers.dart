@@ -71,7 +71,10 @@ final analyticsProvider = Provider.autoDispose
   for (final g in groups) {
     final l = ref.watch(groupTasksProvider(g.id)).valueOrNull;
     if (l == null) continue;
-    myGroupTasks.addAll(me == null ? l : l.where((t) => t.assignedTo == me));
+    myGroupTasks.addAll(me == null
+        ? l
+        : l.where((t) =>
+            t.assignedTo == me || t.assignees.any((a) => a.userId == me)));
   }
 
   // completion timestamps (local log + group tasks the server says are done)
@@ -165,10 +168,13 @@ final analyticsProvider = Provider.autoDispose
   final total = tasks.length + myGroupTasks.length;
   final completed = tasks.where((t) => t.isCompleted).length +
       myGroupTasks.where((t) => t.isCompleted).length;
-  final cr = total == 0 ? 0.0 : completed / total;
+  final cr = total == 0 ? 0.0 : (completed / total).clamp(0.0, 1.0);
   final goalSoFar = goalHours * 3600 * elapsedDays / periodDays;
-  final fp = goalSoFar == 0 ? 0.0 : (focus / goalSoFar).clamp(0.0, 1.0);
-  final score = (100 * (0.5 * cr + 0.5 * fp)).round();
+  final fp = goalSoFar <= 0 ? 0.0 : (focus / goalSoFar).clamp(0.0, 1.0);
+  final rawScore = total == 0
+      ? fp * 100
+      : 100 * (0.5 * cr + 0.5 * fp);
+  final score = rawScore.round().clamp(0, 100);
 
   // focus distribution by task
   final byTask = <String, int>{};

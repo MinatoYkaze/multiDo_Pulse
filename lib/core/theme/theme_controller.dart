@@ -60,10 +60,8 @@ class PrefsController extends Notifier<AppPrefsState> {
 
   @override
   AppPrefsState build() {
-    final name = _p.getString(_kTheme);
     return AppPrefsState(
-      variant: AppThemeVariant.values.firstWhere((v) => v.name == name,
-          orElse: () => AppThemeVariant.obsidianApplePrecision),
+      variant: AppThemeVariant.obsidianApplePrecision,
       isDarkMode: _p.getBool(_kDarkMode) ?? true,
       hapticsEnabled: _p.getBool(_kHaptics) ?? true,
       audioFx: _p.getBool(_kAudio) ?? true,

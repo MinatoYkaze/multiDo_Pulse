@@ -13,7 +13,6 @@ import '../../../core/widgets/app_snack.dart';
 import '../../../core/widgets/async_states.dart';
 import 'task_format.dart';
 import 'tasks_controller.dart';
-import 'widgets/floating_ai_button.dart';
 import 'widgets/quick_add_dock.dart';
 import 'widgets/task_editor_sheet.dart';
 import 'widgets/task_row.dart';
@@ -249,30 +248,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   ref.read(showAllTasksProvider.notifier).state = !showAll;
                 },
               ),
-              const SizedBox(width: 6),
-              _HeaderButton(
-                icon: Icons.animation_rounded,
-                active: rich,
-                tooltip: rich ? 'Rich motion on' : 'Rich motion off',
-                onTap: () {
-                  ref.read(hapticsProvider).selection();
-                  ref.read(richMotionProvider.notifier).toggle();
-                },
-              ),
             ],
           ),
           Expanded(
             child: Stack(children: [
               Positioned.fill(child: body),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOutCubic,
-                right: 16,
-                bottom: dockBottom + 64,
-                child: FloatingAIAssistantButton(
-                  visible: !keyboard,
-                ),
-              ),
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOutCubic,

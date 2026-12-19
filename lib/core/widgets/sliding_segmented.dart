@@ -18,23 +18,20 @@ class SlidingSegmented extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
-    final r = p.isTerminal ? 4.0 : 12.0;
+    final r = p.isTerminal ? 4.0 : 10.0;
     return Container(
-      height: 42,
+      height: 40,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: p.usesGlass
-            ? (p.isDark ? const Color(0xCC1F1F24) : const Color(0xFFE2E6EC))
-            : p.surface1,
+        color: p.surface2,
         borderRadius: BorderRadius.circular(r),
-        border: Border.all(color: p.border),
       ),
       child: LayoutBuilder(builder: (_, c) {
         final w = c.maxWidth / labels.length;
         return Stack(children: [
           AnimatedPositioned(
-            duration: const Duration(milliseconds: 300),
-            curve: const Cubic(0.25, 1.25, 0.4, 1),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
             left: w * index,
             top: 0,
             bottom: 0,
@@ -42,8 +39,7 @@ class SlidingSegmented extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 color: p.surface3,
-                borderRadius: BorderRadius.circular(r - 2),
-                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(p.isTerminal ? 2.0 : 6.0),
               ),
             ),
           ),
@@ -55,10 +51,10 @@ class SlidingSegmented extends StatelessWidget {
                   onTap: () => onChanged(i),
                   child: Center(
                     child: AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 200),
+                      duration: const Duration(milliseconds: 120),
                       style: t.labelLarge!.copyWith(
                         color: i == index ? p.textPrimary : p.textMuted,
-                        fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: FontWeight.w500,
                       ),
                       child: Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),

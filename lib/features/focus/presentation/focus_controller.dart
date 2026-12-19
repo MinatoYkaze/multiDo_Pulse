@@ -141,6 +141,23 @@ class FocusController extends Notifier<FocusState> {
     ref.read(hapticsProvider).selection();
   }
 
+  /// Directly set the timer duration in minutes (e.g. by dragging the precision dial).
+  void setMinutes(int minutes) {
+    final clamped = minutes.clamp(1, 120);
+    final secs = clamped * 60;
+    if (state.totalSeconds == secs && state.remainingSeconds == secs) return;
+    _timer?.cancel();
+    _endAt = null;
+    _halfFired = false;
+    state = state.copyWith(
+      totalSeconds: secs,
+      remainingSeconds: secs,
+      running: false,
+      clearSessionStart: true,
+    );
+    ref.read(hapticsProvider).selection();
+  }
+
   void reset() {
     _timer?.cancel();
     _endAt = null;

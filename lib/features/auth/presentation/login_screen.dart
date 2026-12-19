@@ -92,19 +92,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final error = nativeError ?? _error;
     return Scaffold(
       body: Stack(children: [
-        // ambient neon bloom
-        Positioned(
-          top: -120,
-          left: -60,
-          right: -60,
-          child: Container(
-            height: 340,
+        // Deep top-down ambient glow + concentric rings (matching reference)
+        Positioned.fill(
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: [
-                p.accent.withValues(alpha: 0.16),
-                Colors.transparent,
-              ]),
+              gradient: RadialGradient(
+                center: const Alignment(0, -0.55),
+                radius: 0.95,
+                colors: [
+                  p.accent.withValues(alpha: p.isDark ? 0.22 : 0.16),
+                  p.accent.withValues(alpha: p.isDark ? 0.06 : 0.04),
+                  p.base,
+                ],
+                stops: const [0.0, 0.45, 1.0],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: -80,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: IgnorePointer(
+              child: SizedBox(
+                width: 340,
+                height: 340,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    for (final r in [160.0, 118.0, 78.0])
+                      Container(
+                        width: r * 2,
+                        height: r * 2,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: p.accent.withValues(alpha: p.isDark ? 0.12 : 0.18),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -116,12 +147,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 700),
+                  duration: const Duration(milliseconds: 650),
                   curve: Curves.easeOutCubic,
                   builder: (_, v, child) => Opacity(
                     opacity: v,
                     child: Transform.translate(
-                        offset: Offset(0, 24 * (1 - v)), child: child),
+                        offset: Offset(0, 20 * (1 - v)), child: child),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -131,16 +162,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         onTap: _handleLogoTap,
                         child: const PulseMark(size: 72, animate: true),
                       ),
-                      const SizedBox(height: 28),
-                      Text('PULSE', style: t.displaySmall),
+                      const SizedBox(height: 24),
+                      Text(
+                        'Sign In To Your Account.',
+                        textAlign: TextAlign.center,
+                        style: t.headlineMedium?.copyWith(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Text(
-                        p.isTerminal
-                            ? '> execute your day.'
-                            : 'Focus. Finish. Repeat.',
+                        'Focus. Finish. Repeat.',
+                        textAlign: TextAlign.center,
                         style: t.bodyMedium?.copyWith(color: p.textMuted),
                       ),
-                      const SizedBox(height: 48),
+                      const SizedBox(height: 40),
                       _GoogleButton(busy: busy, onTap: busy ? null : _google),
                       AnimatedSize(
                         duration: const Duration(milliseconds: 200),

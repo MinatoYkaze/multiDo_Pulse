@@ -89,7 +89,22 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
       duration: const Duration(milliseconds: 250),
       opacity: done ? 0.55 : 1,
       child: Container(
-        decoration: AppDecor.card(p, dimmed: done),
+        decoration: done
+            ? AppDecor.card(p, dimmed: true)
+            : BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  stops: const [0.0, 0.72, 1.0],
+                  colors: [
+                    p.accent,
+                    p.accent,
+                    Color.lerp(p.accent, task.priority.color(context), 0.78)!,
+                  ],
+                ),
+                borderRadius: radius,
+                border: Border.all(color: p.accent),
+              ),
         child: ClipRRect(
           borderRadius: radius,
           child: Column(children: [

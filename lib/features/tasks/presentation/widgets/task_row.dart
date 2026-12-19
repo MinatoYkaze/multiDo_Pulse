@@ -43,6 +43,7 @@ class _TaskRowState extends State<TaskRow> {
   bool _removing = false;
 
   Future<void> _confirmDelete() async {
+    if (_removing) return;
     final t = widget.task;
     final ok = await showConfirmDialog(
       context,
@@ -86,7 +87,7 @@ class _TaskRowState extends State<TaskRow> {
               _SwipeAction(
                 icon: done ? Icons.undo_rounded : Icons.check_rounded,
                 label: done ? 'Undo' : 'Done',
-                color: context.palette.accent,
+                color: const Color(0xFF4ADE80), // pure light green
                 radius: radius,
                 onTap: widget.onToggle,
               ),
@@ -99,14 +100,14 @@ class _TaskRowState extends State<TaskRow> {
               _SwipeAction(
                 icon: Icons.edit_outlined,
                 label: 'Edit',
-                color: context.palette.textPrimary,
+                color: const Color(0xFFF5E6D3), // creme
                 radius: radius,
                 onTap: widget.onEdit,
               ),
               _SwipeAction(
                 icon: Icons.delete_outline_rounded,
                 label: 'Delete',
-                color: Theme.of(context).colorScheme.error,
+                color: const Color(0xFFFF0000), // pure red
                 radius: radius,
                 onTap: _confirmDelete,
               ),
@@ -157,27 +158,67 @@ class _Card extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final done = task.isCompleted;
 
-    final bg = p.usesGlass
-        ? (p.isDark
-            ? Colors.white.withValues(alpha: done ? 0.015 : 0.03)
-            : (done ? const Color(0xFFF1F3F6) : Colors.white))
-        : (done ? p.base : p.surface1);
-    final border = p.usesGlass
-        ? (p.isDark
-            ? Colors.white.withValues(alpha: done ? 0.04 : 0.06)
-            : (done ? p.border.withValues(alpha: 0.5) : p.border))
-        : p.border.withValues(alpha: done ? 0.5 : 1);
+    final bg = done
+        ? (p.usesGlass
+            ? (p.isDark
+                ? Colors.white.withValues(alpha: 0.015)
+                : const Color(0xFFF1F3F6))
+            : p.base)
+        : p.accent;
+    final border = done
+        ? (p.usesGlass
+            ? (p.isDark
+                ? Colors.white.withValues(alpha: 0.04)
+                : p.border.withValues(alpha: 0.5))
+            : p.border.withValues(alpha: 0.5))
+        : p.accent;
 
-    final listStyle = TaskFmt.listTitle(context, done: done);
+    final listStyle = done
+        ? TaskFmt.listTitle(context, done: true)
+        : TaskFmt.listTitle(context, done: false).copyWith(color: p.onAccent);
     final subtasks = task.subtasks;
 
-    return AnimatedOpacity(
-      opacity: done ? 0.5 : 1,
-      duration: const Duration(milliseconds: 300),
-      child: AnimatedContainer(
+    final slidable = Slidable.of(context);
+    final swipeAnim = slidable?.animation;
+
+    final priorityColor = task.priority.color(context);
+    Widget buildCard(double swipe) {
+      return AnimatedOpacity(
+        opacity: done ? 0.5 : 1,
         duration: const Duration(milliseconds: 300),
-        decoration: BoxDecoration(
-            color: bg, borderRadius: radius, border: Border.all(color: border)),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          decoration: BoxDecoration(
+            color: done ? bg : null,
+            gradient: done
+                ? null
+                : LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    stops: const [0.0, 0.72, 1.0],
+                    colors: [
+                      bg,
+                      bg,
+                      Color.lerp(bg, priorityColor, 0.78)!,
+                    ],
+                  ),
+            borderRadius: radius,
+            border: Border.all(color: border),
+            boxShadow: swipe > 0.01
+                ? [
+                    BoxShadow(
+                      color: p.base.withValues(alpha: (0.9 * swipe).clamp(0, 1)),
+                      blurRadius: 28 * swipe,
+                      spreadRadius: 4 * swipe,
+                    ),
+                    BoxShadow(
+                      color: p.base.withValues(alpha: (0.55 * swipe).clamp(0, 1)),
+                      blurRadius: 36 * swipe,
+                      spreadRadius: 8 * swipe,
+                    ),
+                  ]
+                : null,
+          ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 16, 6),
           child: Row(children: [
@@ -215,12 +256,17 @@ class _Card extends StatelessWidget {
                                   padding: const EdgeInsets.only(top: 2),
                                   child: Row(children: [
                                     Icon(Icons.checklist_rounded,
-                                        size: 13, color: p.textMuted),
+                                        size: 13,
+                                        color: done
+                                            ? p.textMuted
+                                            : p.onAccent.withValues(alpha: 0.75)),
                                     const SizedBox(width: 4),
                                     Text(
                                         '${subtasks.where((s) => s.isCompleted).length}/${subtasks.length}',
-                                        style: t.bodySmall
-                                            ?.copyWith(color: p.textMuted)),
+                                        style: t.bodySmall?.copyWith(
+                                            color: done
+                                                ? p.textMuted
+                                                : p.onAccent.withValues(alpha: 0.75))),
                                   ]),
                                 ),
                             ]),
@@ -236,6 +282,13 @@ class _Card extends StatelessWidget {
         ),
       ),
     );
+    }
+
+    if (swipeAnim == null) return buildCard(0);
+    return AnimatedBuilder(
+      animation: swipeAnim,
+      builder: (_, __) => buildCard(swipeAnim.value.abs()),
+    );
   }
 }
 
@@ -246,10 +299,10 @@ class _Trailing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final style = Theme.of(context)
-        .textTheme
-        .bodySmall
-        ?.copyWith(color: p.textMuted, fontSize: 12);
+    final done = task.isCompleted;
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: done ? p.textMuted : p.onAccent.withValues(alpha: 0.75),
+        fontSize: 12);
     if (task.isCompleted) return Text('Done', style: style);
     if (TaskFmt.isOverdue(task)) {
       return Text('Overdue', style: style?.copyWith(color: p.warning));
@@ -257,11 +310,7 @@ class _Trailing extends StatelessWidget {
     if (TaskFmt.hasTime(task.dueDate)) {
       return Text(DateFormat.jm().format(task.dueDate!), style: style);
     }
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      PriorityDot(task.priority),
-      const SizedBox(width: 6),
-      Text(task.priority.label, style: style?.copyWith(fontSize: 10, letterSpacing: 0.6)),
-    ]);
+    return const SizedBox.shrink();
   }
 }
 
@@ -281,6 +330,7 @@ class _SwipeAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = color.computeLuminance() > 0.45 ? const Color(0xFF003733) : Colors.white;
     return CustomSlidableAction(
       autoClose: true,
       onPressed: (_) => onTap(),
@@ -288,19 +338,18 @@ class _SwipeAction extends StatelessWidget {
       padding: const EdgeInsets.only(left: 6),
       child: Container(
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
+          color: color,
           borderRadius: radius,
-          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         alignment: Alignment.center,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 20, color: color),
+          Icon(icon, size: 20, color: fg),
           const SizedBox(height: 2),
           Text(label.toUpperCase(),
               style: Theme.of(context)
                   .textTheme
                   .labelSmall
-                  ?.copyWith(color: color, fontSize: 9)),
+                  ?.copyWith(color: fg, fontSize: 9, fontWeight: FontWeight.w700)),
         ]),
       ),
     );

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
+import 'package:flutter/cupertino.dart'
+    show
+        CupertinoPageTransitionsBuilder,
+        CupertinoThemeData,
+        CupertinoTextThemeData;
 import 'package:google_fonts/google_fonts.dart';
 import 'app_palette.dart';
 
@@ -109,38 +113,38 @@ class AppTheme {
     final scheme = isDark
         ? const ColorScheme(
             brightness: Brightness.dark,
-            primary: Color(0xFF39FF94), // neon mint is the working "primary" accent
-            onPrimary: Color(0xFF000000),
-            primaryContainer: Color(0xFF39FF94),
-            onPrimaryContainer: Color(0xFF00723C),
-            secondary: Color(0xFFC6C6C6),
-            onSecondary: Color(0xFF2F3131),
-            secondaryContainer: Color(0xFF454747),
-            onSecondaryContainer: Color(0xFFB4B5B5),
-            tertiary: Color(0xFFFFD7D3),
-            onTertiary: Color(0xFF680007),
-            tertiaryContainer: Color(0xFFFFD7D3),
-            onTertiaryContainer: Color(0xFFBF2325),
-            error: Color(0xFFFF6B6B),
+            primary: Color(0xFFBAF6ED),
+            onPrimary: Color(0xFF003733),
+            primaryContainer: Color(0xFF9ED9D1),
+            onPrimaryContainer: Color(0xFF25605A),
+            secondary: Color(0xFF9AD1CA),
+            onSecondary: Color(0xFF003733),
+            secondaryContainer: Color(0xFF17514C),
+            onSecondaryContainer: Color(0xFF8CC3BC),
+            tertiary: Color(0xFFFFE5D9),
+            onTertiary: Color(0xFF4C2611),
+            tertiaryContainer: Color(0xFFFFC0A1),
+            onTertiaryContainer: Color(0xFF7A4C34),
+            error: Color(0xFFFFB4AB),
             onError: Color(0xFF690005),
             errorContainer: Color(0xFF93000A),
             onErrorContainer: Color(0xFFFFDAD6),
-            surface: Color(0xFF000000), // Purest and blackest black (#000000)
-            onSurface: Color(0xFFECECEC),
-            onSurfaceVariant: Color(0xFFBACBBA),
-            surfaceContainerLowest: Color(0xFF000000), // Purest black (#000000)
-            surfaceContainerLow: Color(0xFF0D0E12),
-            surfaceContainer: Color(0xFF14161C),
-            surfaceContainerHigh: Color(0xFF1C1E26),
-            surfaceContainerHighest: Color(0xFF252832),
-            surfaceDim: Color(0xFF000000), // Purest black (#000000)
-            surfaceBright: Color(0xFF38393D),
-            outline: Color(0xFF6E7687),
-            outlineVariant: Color(0xFF252932),
-            inverseSurface: Color(0xFFE3E2E7),
-            onInverseSurface: Color(0xFF2F3035),
-            inversePrimary: Color(0xFF006D39),
-            surfaceTint: Color(0xFF39FF94),
+            surface: Color(0xFF000000),
+            onSurface: Color(0xFFDCE4E6),
+            onSurfaceVariant: Color(0xFFBFC8C6),
+            surfaceContainerLowest: Color(0xFF000000),
+            surfaceContainerLow: Color(0xFF0B0E0F),
+            surfaceContainer: Color(0xFF121718),
+            surfaceContainerHigh: Color(0xFF1A2122),
+            surfaceContainerHighest: Color(0xFF242C2D),
+            surfaceDim: Color(0xFF000000),
+            surfaceBright: Color(0xFF2C3435),
+            outline: Color(0xFF899391),
+            outlineVariant: Color(0xFF26302F),
+            inverseSurface: Color(0xFFDCE4E6),
+            onInverseSurface: Color(0xFF2A3234),
+            inversePrimary: Color(0xFF2D6861),
+            surfaceTint: Color(0xFFBAF6ED),
           )
         : const ColorScheme(
             brightness: Brightness.light,
@@ -171,32 +175,30 @@ class AppTheme {
             surfaceTint: Color(0xFF00A854),
           );
 
-    TextStyle sf(double size, double h, FontWeight w, double ls,
+    TextStyle inter(double size, double h, FontWeight w, double ls,
             [Color? c]) =>
-        TextStyle(
-          fontFamily: '.SF Pro Text',
-          fontFamilyFallback: const ['SF Pro Display', 'Roboto', 'sans-serif'],
+        GoogleFonts.inter(
           fontSize: size,
           height: h / size,
           fontWeight: w,
-          letterSpacing: ls * size,
+          letterSpacing: ls,
           color: c ?? p.textPrimary,
         );
 
     final text = TextTheme(
-      displaySmall: sf(34, 41, FontWeight.w800, -0.022),
-      headlineMedium: sf(28, 34, FontWeight.w700, -0.019),
-      headlineSmall: sf(22, 28, FontWeight.w600, -0.015),
-      titleMedium: sf(17, 22, FontWeight.w600, -0.012),
-      bodyLarge: sf(17, 24, FontWeight.w400, -0.01),
-      bodyMedium: sf(15, 20, FontWeight.w400, -0.005),
-      bodySmall: sf(13, 18, FontWeight.w300, 0, p.textMuted),
-      labelLarge: sf(15, 18, FontWeight.w600, -0.008),
-      labelMedium: sf(12, 16, FontWeight.w500, 0.015),
-      labelSmall: sf(11, 14, FontWeight.w700, 0.03),
+      displaySmall: inter(32, 38, FontWeight.w700, -0.4), // display-lg-mobile
+      headlineMedium: inter(28, 34, FontWeight.w700, -0.35), // headline-lg
+      headlineSmall: inter(22, 28, FontWeight.w600, -0.25), // headline-md
+      titleMedium: inter(17, 22, FontWeight.w600, -0.2), // title-md
+      bodyLarge: inter(15, 20, FontWeight.w400, -0.15), // body-md
+      bodyMedium: inter(15, 20, FontWeight.w400, -0.15), // body-md
+      bodySmall: inter(13, 18, FontWeight.w400, -0.05, p.textMuted), // body-sm
+      labelLarge: inter(14, 20, FontWeight.w500, -0.1), // label-lg
+      labelMedium: inter(12, 16, FontWeight.w500, 0), // label-sm
+      labelSmall: inter(12, 16, FontWeight.w500, 0), // label-sm
     );
 
-    return _base(scheme, p, text, '.SF Pro Text');
+    return _base(scheme, p, text, GoogleFonts.inter().fontFamily);
   }
 
   // ─────────────────────────── shared builder ───────────────────────────
@@ -343,8 +345,23 @@ class AppTheme {
         color: p.accent,
         linearTrackColor: p.isDark ? const Color(0x0FFFFFFF) : const Color(0x14000000),
       ),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        brightness: p.isDark ? Brightness.dark : Brightness.light,
+        primaryColor: p.accent,
+        primaryContrastingColor: p.onAccent,
+        scaffoldBackgroundColor: p.base,
+        barBackgroundColor: p.surface1.withValues(alpha: 0.9),
+        textTheme: CupertinoTextThemeData(
+          primaryColor: p.accent,
+          textStyle: text.bodyMedium,
+          actionTextStyle: text.labelLarge?.copyWith(color: p.accent),
+          navTitleTextStyle: text.titleMedium,
+          navLargeTitleTextStyle: text.displaySmall,
+          tabLabelTextStyle: text.labelSmall,
+        ),
+      ),
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: ZoomPageTransitionsBuilder(),
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
         TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
       }),
     );
@@ -357,31 +374,34 @@ class AppDecor {
   AppDecor._();
 
   static BoxDecoration card(AppPalette p,
-          {bool glowing = false, bool dimmed = false, Color? color}) =>
-      BoxDecoration(
-        color: color ??
-            (dimmed
-                ? (p.isDark ? const Color(0xFF08090C) : const Color(0xFFEEF1F5))
-                : p.surface1),
-        borderRadius: BorderRadius.circular(p.cardRadius),
-        border: Border.all(
-            color: glowing ? p.accent : p.border, width: 1),
-        boxShadow: [
-          if (glowing)
-            BoxShadow(color: p.accentGlow, blurRadius: 20, spreadRadius: 0),
-          if (p.usesGlass && !glowing)
-            p.isDark
-                ? const BoxShadow(
-                    color: Color(0x0AFFFFFF),
-                    blurRadius: 0,
-                    offset: Offset(0, 1),
-                    blurStyle: BlurStyle.inner)
-                : const BoxShadow(
-                    color: Color(0x08000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 2)),
-        ],
-      );
+          {bool glowing = false, bool dimmed = false, Color? color}) {
+    final baseColor = color ?? (dimmed ? p.base : p.surface1);
+    return BoxDecoration(
+      color: dimmed ? baseColor : null,
+      gradient: dimmed
+          ? null
+          : LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              stops: const [0.0, 0.72, 1.0],
+              colors: [
+                baseColor,
+                baseColor,
+                Color.lerp(baseColor, p.accent, p.isDark ? 0.14 : 0.10)!,
+              ],
+            ),
+      borderRadius: BorderRadius.circular(p.cardRadius),
+      border: Border.all(
+        color: glowing
+            ? p.accent
+            : p.border.withValues(alpha: p.isTerminal ? 1 : 0.45),
+        width: 1,
+      ),
+      boxShadow: glowing
+          ? [BoxShadow(color: p.accentGlow, blurRadius: 16, spreadRadius: 0)]
+          : null,
+    );
+  }
 
   static BoxDecoration sheet(AppPalette p) => BoxDecoration(
         color: p.surface2,

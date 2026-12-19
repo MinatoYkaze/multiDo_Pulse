@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/audio/audio_controller.dart';
-import '../../../core/network/api_endpoints.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
@@ -64,7 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Settings', style: t.titleMedium),
-                  Text('SYSTEM PREFERENCES',
+                  Text('Preferences',
                       style: t.labelSmall?.copyWith(color: p.textMuted)),
                 ]),
               ),
@@ -105,45 +104,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ]),
             ),
-            const SizedBox(height: 24),
-
-            // ── appearance ─────────────────────────────────────────
-            const _SectionLabel('Appearance', trailing: 'THEME'),
-            _Group(children: [
-              _SwitchRow(
-                icon: prefs.isDarkMode
-                    ? Icons.dark_mode_rounded
-                    : Icons.light_mode_rounded,
-                title: 'Dark Mode',
-                subtitle: prefs.isDarkMode
-                    ? (prefs.variant == AppThemeVariant.obsidianApplePrecision
-                        ? 'Pure OLED pitch black (#000000)'
-                        : 'Technical dark terminal (#0D150E)')
-                    : 'Clean light appearance',
-                value: prefs.isDarkMode,
-                onChanged: (v) {
-                  haptics.selection();
-                  ctl.setDarkMode(v);
-                },
-              ),
-            ]),
-            const SizedBox(height: 12),
-            Row(children: [
-              for (final v in AppThemeVariant.values) ...[
-                Expanded(
-                  child: _ThemeOption(
-                    variant: v,
-                    isDark: prefs.isDarkMode,
-                    selected: prefs.variant == v,
-                    onTap: () {
-                      haptics.selection();
-                      ctl.setVariant(v);
-                    },
-                  ),
-                ),
-                if (v != AppThemeVariant.values.last) const SizedBox(width: 10),
-              ],
-            ]),
             const SizedBox(height: 24),
 
             // ── focus engine ───────────────────────────────────────
@@ -221,15 +181,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               label: _loggingOut ? 'SIGNING OUT…' : 'LOG OUT',
               icon: Icons.logout_rounded,
               onTap: _loggingOut ? null : _confirmLogout,
-            ),
-            const SizedBox(height: 24),
-            Center(
-              child: Column(children: [
-                Icon(Icons.terminal_rounded, size: 16, color: p.textMuted),
-                const SizedBox(height: 4),
-                Text('Pulse build 1.0.0', style: t.bodySmall),
-                Text(Api.baseUrl, style: t.bodySmall),
-              ]),
             ),
           ],
         ),
