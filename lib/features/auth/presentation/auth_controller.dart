@@ -25,6 +25,7 @@ class AuthController extends AsyncNotifier<UserPost?> {
   Future<UserPost?> build() async {
     // The Dio interceptor bumps this when a refresh fails → force sign-out.
     ref.listen<int>(sessionExpiredProvider, (_, __) {
+      ref.read(offlineCacheProvider).clearUser();
       state = const AsyncData(null);
     });
     if (Api.devBypass) {
