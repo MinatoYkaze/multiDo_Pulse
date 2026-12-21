@@ -93,13 +93,12 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
             ? AppDecor.card(p, dimmed: true)
             : BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  stops: const [0.0, 0.72, 1.0],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                   colors: [
+                    Color.lerp(p.accent, Colors.white, p.isDark ? 0.24 : 0.28)!,
                     p.accent,
-                    p.accent,
-                    Color.lerp(p.accent, task.priority.color(context), 0.78)!,
+                    Color.lerp(p.accent, task.priority.color(context), 0.38)!,
                   ],
                 ),
                 borderRadius: radius,
@@ -145,18 +144,19 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
                             lineColor: p.textMuted,
                             style: t.bodyLarge!.copyWith(
                                 fontWeight: FontWeight.w600,
-                                color: done ? p.textMuted : p.textPrimary),
+                                color: done ? p.textMuted : p.onAccent),
                           ),
                         ),
-                        if (!done && task.priority != Priority.low) ...[
-                          const SizedBox(width: 8),
-                          _Tag(priority: task.priority),
-                        ],
                       ]),
                       if (task.description?.trim().isNotEmpty ?? false) ...[
                         const SizedBox(height: 4),
                         Text(task.description!.trim(),
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.bodySmall?.copyWith(
+                                color: done
+                                    ? p.textMuted
+                                    : p.onAccent.withValues(alpha: 0.78))),
                       ],
                     ]),
                   ),
@@ -168,11 +168,17 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
               behavior: HitTestBehavior.opaque,
               onTap: widget.onOpen,
               child: Container(
-                color: p.isDark
-                    ? Colors.white.withValues(alpha: 0.025)
-                    : Colors.black.withValues(alpha: 0.025),
+                color: done
+                    ? (p.isDark
+                        ? Colors.white.withValues(alpha: 0.025)
+                        : Colors.black.withValues(alpha: 0.025))
+                    : Colors.black.withValues(alpha: 0.06),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Row(children: [
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: done ? p.textMuted : p.onAccent),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: done ? p.textMuted : p.onAccent),
+                    child: Row(children: [
                   if (assignees.isNotEmpty) ...[
                     SizedBox(
                       height: 22,
@@ -228,9 +234,9 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
                             : '${task.completedAssigneesCount}/${assignees.length} done',
                         overflow: TextOverflow.ellipsis,
                         style: t.labelSmall?.copyWith(
-                          color: task.completedAssigneesCount == assignees.length
-                              ? p.accent
-                              : p.textMuted,
+                          color: done
+                              ? p.textMuted
+                              : (p.isDark ? Colors.black : Colors.white),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -244,30 +250,59 @@ class _GroupTaskRowState extends State<GroupTaskRow> {
                     const SizedBox(width: 8),
                     Flexible(
                         child: Text(fallbackName,
-                            overflow: TextOverflow.ellipsis, style: t.labelSmall)),
+                            overflow: TextOverflow.ellipsis,
+                            style: t.labelSmall?.copyWith(
+                              color: done
+                                  ? p.textMuted
+                                  : (p.isDark ? Colors.black : Colors.white),
+                              fontWeight: FontWeight.w600,
+                            ))),
                   ] else ...[
-                    Icon(Icons.person_outline_rounded, size: 16, color: p.textMuted),
+                    Icon(Icons.person_outline_rounded,
+                        size: 16,
+                        color: done
+                            ? p.textMuted
+                            : (p.isDark ? Colors.black : Colors.white)),
                     const SizedBox(width: 6),
-                    Text('Unassigned', style: t.labelSmall?.copyWith(color: p.textMuted)),
+                    Text('Unassigned',
+                        style: t.labelSmall?.copyWith(
+                            color: done
+                                ? p.textMuted
+                                : (p.isDark ? Colors.black : Colors.white))),
                   ],
                   const Spacer(),
                   if (task.subtasks.isNotEmpty) ...[
-                    Icon(Icons.checklist_rounded, size: 14, color: p.textMuted),
+                    Icon(Icons.checklist_rounded,
+                        size: 14,
+                        color: done
+                            ? p.textMuted
+                            : (p.isDark ? Colors.black : Colors.white)),
                     const SizedBox(width: 3),
-                    Text('${task.subtasks.where((s) => s.isCompleted).length}/${task.subtasks.length}',
-                        style: t.labelSmall?.copyWith(color: p.textMuted)),
+                    Text(
+                        '${task.subtasks.where((s) => s.isCompleted).length}/${task.subtasks.length}',
+                        style: t.labelSmall?.copyWith(
+                            color: done
+                                ? p.textMuted
+                                : (p.isDark ? Colors.black : Colors.white))),
                     const SizedBox(width: 10),
                   ],
                   if (due != null && !done) ...[
                     Icon(Icons.alarm_rounded,
-                        size: 13, color: overdue ? p.warning : p.textMuted),
+                        size: 13,
+                        color: overdue
+                            ? const Color(0xFF991B1B)
+                            : p.onAccent.withValues(alpha: 0.78)),
                     const SizedBox(width: 4),
                     Text(TaskFmt.dueLabel(due),
                         style: t.labelSmall?.copyWith(
-                            color: overdue ? p.warning : p.textMuted,
+                            color: overdue
+                                ? const Color(0xFF991B1B)
+                                : p.onAccent.withValues(alpha: 0.78),
                             fontWeight: FontWeight.w600)),
                   ],
                 ]),
+                  ),
+                ),
               ),
             ),
           ]),

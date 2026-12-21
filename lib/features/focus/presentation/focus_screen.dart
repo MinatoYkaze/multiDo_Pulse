@@ -112,17 +112,12 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
                       gradient: task == null
                           ? null
                           : LinearGradient(
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                              stops: const [0.0, 0.72, 1.0],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                               colors: [
+                                Color.lerp(p.accent, Colors.white, p.isDark ? 0.24 : 0.28)!,
                                 p.accent,
-                                p.accent,
-                                Color.lerp(
-                                  p.accent,
-                                  task.priority.color(context),
-                                  0.78,
-                                )!,
+                                Color.lerp(p.accent, task.priority.color(context), 0.38)!,
                               ],
                             ),
                       borderRadius: BorderRadius.circular(p.cardRadius),

@@ -96,7 +96,7 @@ class _LiquidNavBar extends StatelessWidget {
 
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: index.toDouble()),
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 800),
       curve: Curves.easeOutCubic,
       builder: (context, pos, _) {
         return SizedBox(
@@ -171,40 +171,49 @@ class _LiquidNavBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Tap targets & inactive icons
+                  // Tap targets, swipe/drag gesture & inactive icons
                   Positioned(
                     left: 0,
                     right: 0,
                     top: _bumpHeight,
                     bottom: bottomPadding,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < _items.length; i++)
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => onTap(i),
-                              child: Center(
-                                child: AnimatedOpacity(
-                                  opacity: i == index ? 0.0 : 1.0,
-                                  duration: const Duration(milliseconds: 650),
-                                  child: Icon(
-                                    _items[i].icon,
-                                    size: 24,
-                                    color: p.textMuted,
-                                    shadows: [
-                                      Shadow(
-                                        color: Colors.black.withValues(alpha: 0.45),
-                                        offset: const Offset(0, 2),
-                                        blurRadius: 4,
-                                      ),
-                                    ],
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragUpdate: (details) {
+                        final target = (details.localPosition.dx / tabWidth)
+                            .floor()
+                            .clamp(0, _items.length - 1);
+                        if (target != index) onTap(target);
+                      },
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < _items.length; i++)
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => onTap(i),
+                                child: Center(
+                                  child: AnimatedOpacity(
+                                    opacity: i == index ? 0.0 : 1.0,
+                                    duration: const Duration(milliseconds: 650),
+                                    child: Icon(
+                                      _items[i].icon,
+                                      size: 24,
+                                      color: p.textMuted,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black.withValues(alpha: 0.45),
+                                          offset: const Offset(0, 2),
+                                          blurRadius: 4,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],

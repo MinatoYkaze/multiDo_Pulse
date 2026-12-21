@@ -381,25 +381,27 @@ class AppDecor {
       gradient: dimmed
           ? null
           : LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              stops: const [0.0, 0.72, 1.0],
-              colors: [
-                baseColor,
-                baseColor,
-                Color.lerp(baseColor, p.accent, p.isDark ? 0.14 : 0.10)!,
-              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: p.isDark
+                  ? [
+                      Color.lerp(baseColor, Colors.white, 0.09)!,
+                      baseColor,
+                      Color.lerp(baseColor, p.accent, 0.12)!,
+                    ]
+                  : [
+                      Colors.white,
+                      baseColor,
+                      Color.lerp(baseColor, p.accent, 0.10)!,
+                    ],
             ),
       borderRadius: BorderRadius.circular(p.cardRadius),
       border: Border.all(
         color: glowing
             ? p.accent
-            : p.border.withValues(alpha: p.isTerminal ? 1 : 0.45),
+            : p.border.withValues(alpha: p.isTerminal ? 1 : 0.55),
         width: 1,
       ),
-      boxShadow: glowing
-          ? [BoxShadow(color: p.accentGlow, blurRadius: 16, spreadRadius: 0)]
-          : null,
     );
   }
 
