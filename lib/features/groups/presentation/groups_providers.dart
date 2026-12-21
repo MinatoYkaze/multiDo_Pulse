@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/models.dart';
@@ -17,6 +18,12 @@ class GroupsController extends AsyncNotifier<List<Group>> {
 
   @override
   Future<List<Group>> build() async {
+    final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
+    if (uid == null) return const <Group>[];
+    try {
+      _cache.setActiveUser(uid);
+    } catch (_) {}
+
     final cached = _cache.getGroups();
     if (cached.isNotEmpty) {
       state = AsyncData(cached);
@@ -26,18 +33,18 @@ class GroupsController extends AsyncNotifier<List<Group>> {
       await _cache.saveGroups(fresh);
       return fresh;
     } catch (e) {
-      if (cached.isNotEmpty) return cached;
+      if (cached.isNotEmpty) return state.valueOrNull ?? cached;
       rethrow;
     }
   }
 
-  Future<void> reload() async {
+  Future<void> reload({bool silent = false}) async {
     try {
       final fresh = await _repo.groups();
       state = AsyncData(fresh);
       await _cache.saveGroups(fresh);
     } catch (e, s) {
-      if (!state.hasValue) state = AsyncError(e, s);
+      if (!silent && !state.hasValue) state = AsyncError(e, s);
     }
   }
 
@@ -71,7 +78,16 @@ class GroupsController extends AsyncNotifier<List<Group>> {
     state = AsyncData(updated);
     await _cache.saveGroups(updated);
     try {
-      await _repo.update(g.id, b);
+      final saved = await _repo.update(g.id, b);
+      if (saved != null) {
+        final cur = state.valueOrNull ?? updated;
+        final synced = [
+          for (final x in cur) x.id == g.id ? saved : x,
+        ];
+        state = AsyncData(synced);
+        await _cache.saveGroups(synced);
+      }
+      ref.invalidate(groupDetailProvider(g.id));
     } catch (_) {
       state = AsyncData(old);
       await _cache.saveGroups(old);
@@ -85,13 +101,18 @@ class GroupsController extends AsyncNotifier<List<Group>> {
     final updated = _cur.where((g) => g.id != id).toList();
     state = AsyncData(updated);
     await _cache.saveGroups(updated);
+    await _cache.clearGroupTasks(id);
     ref.invalidate(groupTasksProvider(id));
+    ref.invalidate(myGroupTasksProvider(id));
+    ref.invalidate(groupMembersProvider(id));
+    ref.invalidate(groupDetailProvider(id));
   }
 
   void dropLocal(int id) {
     final updated = _cur.where((g) => g.id != id).toList();
     state = AsyncData(updated);
     _cache.saveGroups(updated);
+    _cache.clearGroupTasks(id);
   }
 }
 
@@ -146,6 +167,12 @@ class GroupTasksController
 
   @override
   Future<List<GroupTaskResponse>> build(int arg) async {
+    final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
+    if (uid == null) return const <GroupTaskResponse>[];
+    try {
+      _cache.setActiveUser(uid);
+    } catch (_) {}
+
     final cached = _cache.getGroupTasks(arg);
     if (cached.isNotEmpty) {
       state = AsyncData(cached);
@@ -156,14 +183,20 @@ class GroupTasksController
       await _cache.saveGroupTasks(arg, r);
       return r;
     } catch (e) {
-      if (cached.isNotEmpty) return cached;
+      if (cached.isNotEmpty) return state.valueOrNull ?? cached;
       rethrow;
     }
   }
 
   void _refreshMine() => ref.invalidate(myGroupTasksProvider(arg));
 
-  Future<void> reload() async {
+  void _syncGroupsSummary() {
+    if (ref.exists(groupsControllerProvider)) {
+      unawaited(ref.read(groupsControllerProvider.notifier).reload(silent: true));
+    }
+  }
+
+  Future<void> reload({bool silent = false}) async {
     try {
       final fresh = await _repo.tasks(arg);
       state = AsyncData(fresh);
@@ -171,7 +204,7 @@ class GroupTasksController
       await _cache.saveGroupTasks(arg, fresh);
       _refreshMine();
     } catch (e, s) {
-      if (!state.hasValue) state = AsyncError(e, s);
+      if (!silent && !state.hasValue) state = AsyncError(e, s);
     }
   }
 
@@ -225,6 +258,7 @@ class GroupTasksController
         await _cache.saveGroupTasks(arg, replaced);
         _refreshMine();
       }
+      _syncGroupsSummary();
     } catch (_) {
       state = AsyncData(old);
       await _cache.saveGroupTasks(arg, old);
@@ -262,9 +296,10 @@ class GroupTasksController
     try {
       final saved = await _repo.updateMyAssignment(arg, t.id, nextCompleted);
       if (saved != null) {
-        _patch(saved.copyWith(subtasks: t.subtasks));
+        _patch(saved.copyWith(subtasks: saved.subtasks.isEmpty ? t.subtasks : saved.subtasks));
       }
       _refreshMine();
+      _syncGroupsSummary();
     } catch (_) {
       _patch(t);
       _refreshMine();
@@ -308,7 +343,9 @@ class GroupTasksController
     _patch(applied);
     try {
       final server = await _repo.updateTask(arg, t.id, b);
-      if (server != null) _patch(server.copyWith(subtasks: t.subtasks));
+      if (server != null) {
+        _patch(server.copyWith(subtasks: server.subtasks.isEmpty ? t.subtasks : server.subtasks));
+      }
       _refreshMine();
     } catch (_) {
       _patch(t);
@@ -325,6 +362,7 @@ class GroupTasksController
     if (t.id < 0) return;
     try {
       await _repo.deleteTask(arg, t.id);
+      _syncGroupsSummary();
     } catch (_) {
       state = AsyncData(old);
       await _cache.saveGroupTasks(arg, old);
@@ -344,13 +382,17 @@ class MyGroupTasksController
   List<GroupTaskResponse> get _cur => state.valueOrNull ?? const [];
 
   @override
-  Future<List<GroupTaskResponse>> build(int arg) => _repo.myTasks(arg);
+  Future<List<GroupTaskResponse>> build(int arg) async {
+    final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
+    if (uid == null) return const <GroupTaskResponse>[];
+    return _repo.myTasks(arg);
+  }
 
-  Future<void> reload() async {
+  Future<void> reload({bool silent = false}) async {
     try {
       state = AsyncData(await _repo.myTasks(arg));
     } catch (e, s) {
-      if (!state.hasValue) state = AsyncError(e, s);
+      if (!silent && !state.hasValue) state = AsyncError(e, s);
     }
   }
 
@@ -493,8 +535,13 @@ class GroupSubtasksController extends AutoDisposeFamilyAsyncNotifier<
     state = AsyncData(swapped);
     _syncParent(swapped);
     try {
-      await _repo.updateSubtask(
+      final saved = await _repo.updateSubtask(
           arg.groupId, s.id, GroupSubtaskUpdate(isCompleted: next.isCompleted));
+      if (saved != null) {
+        final confirmed = _swap(saved);
+        state = AsyncData(confirmed);
+        _syncParent(confirmed);
+      }
     } catch (_) {
       state = AsyncData(old);
       _syncParent(old);
@@ -508,7 +555,13 @@ class GroupSubtasksController extends AutoDisposeFamilyAsyncNotifier<
     state = AsyncData(swapped);
     _syncParent(swapped);
     try {
-      await _repo.updateSubtask(arg.groupId, s.id, GroupSubtaskUpdate(title: title));
+      final saved = await _repo.updateSubtask(
+          arg.groupId, s.id, GroupSubtaskUpdate(title: title));
+      if (saved != null) {
+        final confirmed = _swap(saved);
+        state = AsyncData(confirmed);
+        _syncParent(confirmed);
+      }
     } catch (_) {
       state = AsyncData(old);
       _syncParent(old);
@@ -543,16 +596,25 @@ class GroupMembersController
   GroupsRepository get _repo => ref.read(groupsRepositoryProvider);
 
   @override
-  Future<List<GroupMemberResponse>> build(int arg) => _repo.members(arg);
-
-  Future<void> reload() async {
-    try {
-      state = AsyncData(await _repo.members(arg));
-    } catch (_) {}
+  Future<List<GroupMemberResponse>> build(int arg) async {
+    final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
+    if (uid == null) return const <GroupMemberResponse>[];
+    return _repo.members(arg);
   }
 
-  Future<GroupInvitationResponse> invite(String email, [Role role = Role.member]) =>
-      _repo.invite(arg, GroupInvitationBase(email: email, invitedRole: role));
+  Future<void> reload({bool silent = false}) async {
+    try {
+      state = AsyncData(await _repo.members(arg));
+    } catch (e, s) {
+      if (!silent && !state.hasValue) state = AsyncError(e, s);
+    }
+  }
+
+  Future<GroupInvitationResponse> invite(String email, [Role role = Role.member]) async {
+    final res = await _repo.invite(arg, GroupInvitationBase(email: email, invitedRole: role));
+    await reload(silent: true);
+    return res;
+  }
 
   Future<GroupMemberResponse> updateRole(
       GroupMemberResponse m, Role newRole) async {
@@ -569,13 +631,30 @@ class GroupMembersController
     state = AsyncData(old.where((x) => x.userId != m.userId).toList());
     try {
       await _repo.removeMember(arg, m.userId);
+      if (ref.exists(groupsControllerProvider)) {
+        unawaited(ref.read(groupsControllerProvider.notifier).reload(silent: true));
+      }
+      if (ref.exists(groupTasksProvider(arg))) {
+        unawaited(ref.read(groupTasksProvider(arg).notifier).reload(silent: true));
+      }
     } catch (_) {
       state = AsyncData(old);
       rethrow;
     }
   }
 
-  Future<void> leave() => _repo.leave(arg);
+  Future<void> leave() async {
+    await _repo.leave(arg);
+    if (ref.exists(groupsControllerProvider)) {
+      ref.read(groupsControllerProvider.notifier).dropLocal(arg);
+    } else {
+      await ref.read(offlineCacheProvider).clearGroupTasks(arg);
+    }
+    ref.invalidate(groupDetailProvider(arg));
+    ref.invalidate(groupTasksProvider(arg));
+    ref.invalidate(myGroupTasksProvider(arg));
+    ref.invalidate(groupMembersProvider(arg));
+  }
 }
 
 final groupMembersProvider = AsyncNotifierProvider.autoDispose

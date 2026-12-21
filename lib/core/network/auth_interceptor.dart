@@ -44,7 +44,7 @@ class AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onRequest(
-      RequestOptions options, RequestInterceptorHandler handler) async {
+      RequestOptions options, RequestInterceptorHandler handler) async  {
     if (!_isPublic(options)) {
       final t = await tokens.accessToken;
       if (t != null) options.headers['Authorization'] = 'Bearer $t';

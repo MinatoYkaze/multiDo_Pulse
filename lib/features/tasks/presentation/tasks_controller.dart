@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/models.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/storage/offline_cache.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -45,11 +46,28 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
           } else if (type == 'toggle_task' || type == 'edit_task') {
             final taskId = action['task_id'] as int;
             final post = TasksPost.fromJson(Map<String, dynamic>.from(action['data'] as Map));
-            await _repo.update(taskId, post);
+            final saved = await _repo.update(taskId, post);
+            if (saved != null) {
+              final current = state.valueOrNull ?? _cache.getTasks();
+              final existing = current.where((t) => t.id == taskId).firstOrNull;
+              final merged = existing != null && saved.subtasks.isEmpty
+                  ? saved.copyWith(subtasks: existing.subtasks)
+                  : saved;
+              final updated = current.map((t) => t.id == taskId ? merged : t).toList();
+              state = AsyncData(updated);
+              await _cache.saveTasks(updated);
+            }
           } else if (type == 'delete_task') {
             final taskId = action['task_id'] as int;
             await _repo.delete(taskId);
           }
+        } on ApiException catch (e) {
+          // Drop permanently invalid/missing actions (4xx) instead of retrying forever.
+          final code = e.statusCode;
+          if (code != null && code >= 400 && code < 500 && code != 408 && code != 429) {
+            continue;
+          }
+          remaining.add(action);
         } catch (_) {
           // Still offline or failed -> keep in queue
           remaining.add(action);
@@ -67,6 +85,9 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
     // Rebuild (and refetch) when the signed-in user changes.
     final uid = ref.watch(currentUserProvider.select((u) => u?.id ?? u?.email));
     if (uid == null) return const <Tasks>[];
+    try {
+      _cache.setActiveUser(uid);
+    } catch (_) {}
 
     // Load instantly from Hive offline cache if available (zero loading spinner!)
     final cached = _cache.getTasks();
@@ -87,14 +108,15 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
     }
   }
 
-  /// Pull-to-refresh / retry. Keeps cached data if the refetch fails.
-  Future<void> refresh() async {
+  /// Pull-to-refresh / background sync / retry. Keeps cached data if the refetch fails.
+  Future<void> refresh({bool silent = false}) async {
     try {
       await syncPending();
       final fresh = _sorted(await _repo.list());
       state = AsyncData(fresh);
       await _cache.saveTasks(fresh);
     } catch (e, st) {
+      if (silent) return;
       if (!state.hasValue) state = AsyncError(e, st);
       rethrow;
     }
@@ -174,8 +196,16 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
     unawaited(() async {
       try {
         final saved = await _repo.update(t.id, TasksPost.fromTask(next)).timeout(const Duration(seconds: 4));
-        if (saved != null) applyLocal(saved.copyWith(subtasks: t.subtasks));
+        if (saved != null) {
+          applyLocal(saved.copyWith(subtasks: saved.subtasks.isEmpty ? t.subtasks : saved.subtasks));
+        }
         await _cache.removePendingAction(actionId);
+      } on ApiException catch (e) {
+        final code = e.statusCode;
+        if (code != null && code >= 400 && code < 500 && code != 408 && code != 429) {
+          await _cache.removePendingAction(actionId);
+          await refresh(silent: true);
+        }
       } catch (_) {}
     }());
   }
@@ -206,9 +236,17 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
     unawaited(() async {
       try {
         final saved = await _repo.update(t.id, body).timeout(const Duration(seconds: 4));
-        final finalTask = (saved ?? merged).copyWith(subtasks: t.subtasks);
+        final finalTask = (saved ?? merged).copyWith(
+          subtasks: (saved != null && saved.subtasks.isNotEmpty) ? saved.subtasks : t.subtasks,
+        );
         applyLocal(finalTask);
         await _cache.removePendingAction(actionId);
+      } on ApiException catch (e) {
+        final code = e.statusCode;
+        if (code != null && code >= 400 && code < 500 && code != 408 && code != 429) {
+          await _cache.removePendingAction(actionId);
+          await refresh(silent: true);
+        }
       } catch (_) {}
     }());
 

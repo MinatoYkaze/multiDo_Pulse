@@ -8,6 +8,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/offline_cache.dart';
+import 'core/sync/sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/presentation/auth_controller.dart';
@@ -41,14 +42,30 @@ class ObsidianApp extends ConsumerStatefulWidget {
   ConsumerState<ObsidianApp> createState() => _ObsidianAppState();
 }
 
-class _ObsidianAppState extends ConsumerState<ObsidianApp> {
+class _ObsidianAppState extends ConsumerState<ObsidianApp>
+    with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb) {
       _initNativeAuthLinks();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final sync = ref.read(syncServiceProvider);
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(sync.onAppResumed());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        sync.onAppPaused();
     }
   }
 
@@ -69,12 +86,15 @@ class _ObsidianAppState extends ConsumerState<ObsidianApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _linkSub?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // Keep the centralized sync service alive for the app's lifetime.
+    ref.watch(syncServiceProvider);
     final variant = ref.watch(prefsProvider.select((s) => s.variant));
     final isDark = ref.watch(prefsProvider.select((s) => s.isDarkMode));
     return MaterialApp.router(
