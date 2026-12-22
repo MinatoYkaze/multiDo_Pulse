@@ -19,12 +19,22 @@ import 'groups_controller.dart' show invitationsControllerProvider;
 import 'groups_providers.dart';
 import 'widgets/group_editor_sheet.dart';
 
+/// Per-card accent palette matching the web edition mockup:
+/// mint-teal, lavender, emerald green, and warm coral.
+const _cardAccents = <Color>[
+  Color(0xFFBAF6ED),
+  Color(0xFFA78BFA),
+  Color(0xFF22C55E),
+  Color(0xFFEF5350),
+];
+Color _groupAccent(int index) => _cardAccents[index.abs() % _cardAccents.length];
+
 const _icons = <IconData>[
-  Icons.cloud_done_outlined,
-  Icons.flag_outlined,
-  Icons.rocket_launch_outlined,
+  Icons.web_asset_rounded,
   Icons.palette_outlined,
-  Icons.code_rounded,
+  Icons.terminal_rounded,
+  Icons.menu_book_outlined,
+  Icons.rocket_launch_outlined,
   Icons.science_outlined,
   Icons.work_outline_rounded,
   Icons.bolt_rounded,
@@ -171,26 +181,29 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                     children: [
                       Row(children: [
                         Expanded(
-                          child: Text.rich(TextSpan(children: [
-                            TextSpan(text: 'Workspaces ', style: t.headlineMedium),
-                            TextSpan(
-                                text: '${all.length}',
-                                style: t.headlineSmall?.copyWith(
-                                    color: p.textMuted, fontWeight: FontWeight.w400)),
-                          ])),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Active Workstreams',
+                                style: t.titleLarge?.copyWith(
+                                  color: p.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${all.length} workspace${all.length == 1 ? '' : 's'} · Synced across devices',
+                                style: t.bodySmall?.copyWith(color: p.textMuted),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 12),
                         _NewButton(onTap: _create),
                       ]),
-                      const SizedBox(height: 14),
-                      SlidingSegmented(
-                        labels: const ['All', 'Active', 'Completed'],
-                        index: filter.index,
-                        onChanged: (i) {
-                          ref.read(hapticsProvider).selection();
-                          ref.read(groupFilterProvider.notifier).state = GroupFilter.values[i];
-                        },
-                      ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       if (shown.isEmpty)
                         EmptyState(
                           icon: Icons.folder_open_rounded,
@@ -202,21 +215,66 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                               : null,
                         )
                       else
-                        for (var i = 0; i < shown.length; i++)
-                          _GroupCard(
-                            key: ValueKey('group-${shown[i].id}'),
-                            group: shown[i],
-                            index: i,
-                            rich: rich,
-                            pinned: pinned.contains(shown[i].id),
-                            onOpen: () => context.push('/projects/${shown[i].id}'),
-                            onPin: () {
-                              ref.read(hapticsProvider).light();
-                              ref.read(pinnedGroupsProvider.notifier).toggle(shown[i].id);
-                            },
-                            onEdit: () => _edit(shown[i]),
-                            onDelete: () => _delete(shown[i]),
-                          ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final isWide = constraints.maxWidth >= 680;
+                            if (!isWide) {
+                              return Column(
+                                children: [
+                                  for (var i = 0; i < shown.length; i++)
+                                    _GroupCard(
+                                      key: ValueKey('group-${shown[i].id}'),
+                                      group: shown[i],
+                                      index: i,
+                                      rich: rich,
+                                      pinned: pinned.contains(shown[i].id),
+                                      onOpen: () => context
+                                          .push('/projects/${shown[i].id}'),
+                                      onPin: () {
+                                        ref.read(hapticsProvider).light();
+                                        ref
+                                            .read(pinnedGroupsProvider.notifier)
+                                            .toggle(shown[i].id);
+                                      },
+                                      onEdit: () => _edit(shown[i]),
+                                      onDelete: () => _delete(shown[i]),
+                                    ),
+                                ],
+                              );
+                            }
+                            const gap = 16.0;
+                            final cardWidth =
+                                (constraints.maxWidth - gap) / 2;
+                            return Wrap(
+                              spacing: gap,
+                              runSpacing: gap,
+                              children: [
+                                for (var i = 0; i < shown.length; i++)
+                                  SizedBox(
+                                    width: cardWidth,
+                                    child: _GroupCard(
+                                      key: ValueKey('group-${shown[i].id}'),
+                                      group: shown[i],
+                                      index: i,
+                                      rich: rich,
+                                      pinned: pinned.contains(shown[i].id),
+                                      compactBottom: true,
+                                      onOpen: () => context
+                                          .push('/projects/${shown[i].id}'),
+                                      onPin: () {
+                                        ref.read(hapticsProvider).light();
+                                        ref
+                                            .read(pinnedGroupsProvider.notifier)
+                                            .toggle(shown[i].id);
+                                      },
+                                      onEdit: () => _edit(shown[i]),
+                                      onDelete: () => _delete(shown[i]),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
                     ],
                   ),
                 );
@@ -251,16 +309,16 @@ class _NewButtonState extends State<_NewButton> {
         scale: _down ? 0.95 : 1,
         duration: const Duration(milliseconds: 120),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             color: p.accent,
-            borderRadius: BorderRadius.circular(p.usesGlass ? 999 : 4),
-            boxShadow: [BoxShadow(color: p.accentGlow, blurRadius: 14)],
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: [BoxShadow(color: p.accentGlow, blurRadius: 16)],
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.add_rounded, size: 18, color: p.onAccent),
-            const SizedBox(width: 4),
-            Text('New', style: t.labelLarge?.copyWith(color: p.onAccent, fontWeight: FontWeight.w700)),
+            Icon(Icons.add_rounded, size: 17, color: p.onAccent),
+            const SizedBox(width: 5),
+            Text('New Project', style: t.labelLarge?.copyWith(color: p.onAccent, fontWeight: FontWeight.w700)),
           ]),
         ),
       ),
@@ -281,10 +339,11 @@ class _GroupCard extends ConsumerStatefulWidget {
     required this.onPin,
     required this.onEdit,
     required this.onDelete,
+    this.compactBottom = false,
   });
   final Group group;
   final int index;
-  final bool rich, pinned;
+  final bool rich, pinned, compactBottom;
   final VoidCallback onOpen, onPin, onEdit;
   final Future<bool> Function() onDelete;
 
@@ -331,13 +390,14 @@ class _GroupCardState extends ConsumerState<_GroupCard>
     final done = stats?.done ?? g.completedTaskCount;
     final progress = stats?.progress ?? g.progress;
     final complete = stats?.complete ?? false;
-    final radius = BorderRadius.circular(p.isTerminal ? 4 : 20);
-    final accent = complete ? p.accent : (progress > 0.5 ? p.accent : p.textPrimary.withValues(alpha: 0.4));
-
-    final subtitleParts = <String>[
-      if (g.description?.trim().isNotEmpty ?? false) g.description!.trim(),
-      if (stats != null || g.taskCount > 0) '$done of $total tasks' else if (tasksAsync.isLoading) 'Loading…' else 'No tasks yet',
-    ];
+    final radius = BorderRadius.circular(p.isTerminal ? 8 : 22);
+    final accent = complete ? p.accent : _groupAccent(widget.index);
+    final countLabel = (stats != null || g.taskCount > 0)
+        ? '$done of $total tasks'
+        : (tasksAsync.isLoading ? 'Loading…' : 'No tasks yet');
+    final desc = (g.description?.trim().isNotEmpty ?? false)
+        ? g.description!.trim()
+        : 'Shared workspace tasks, progress tracking, and team queue.';
 
     final card = Slidable(
       key: ValueKey('slide-g-${g.id}'),
@@ -370,65 +430,111 @@ class _GroupCardState extends ConsumerState<_GroupCard>
       child: GestureDetector(
         onTap: widget.onOpen,
         child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: AppDecor.card(p),
-          child: Column(children: [
-            Row(children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: complete ? p.accent.withValues(alpha: 0.10) : p.surface3,
-                  borderRadius: BorderRadius.circular(p.isTerminal ? 4 : 12),
-                  border: Border.all(
-                      color: complete ? p.accent.withValues(alpha: 0.2) : p.border),
-                ),
-                child: Icon(complete ? Icons.check_circle_outline_rounded : groupIcon(g.id),
-                    size: 20, color: accent),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(
-                      child: Text(g.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    ),
-                    if (widget.pinned) ...[
-                      const SizedBox(width: 6),
-                      Icon(Icons.push_pin, size: 13, color: p.accent),
-                    ],
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(subtitleParts.join(' · '),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              complete
-                  ? Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                          color: p.accent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(999)),
-                      child: Text('DONE',
-                          style: t.labelSmall?.copyWith(
-                              color: p.accent, fontWeight: FontWeight.w700)),
-                    )
-                  : Text('${(progress * 100).round()}%',
-                      style: t.labelLarge?.copyWith(
-                          color: progress > 0.5 ? p.accent : p.textMuted,
-                          fontWeight: FontWeight.w600)),
-            ]),
-            const SizedBox(height: 12),
-            ShimmerProgressBar(
-              value: progress,
-              color: progress > 0.5 || complete ? p.accent : p.textPrimary.withValues(alpha: 0.4),
-              glow: progress > 0.5 || complete,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: p.isDark ? const Color(0xFF141618) : p.surface1,
+            borderRadius: radius,
+            border: Border.all(
+              color: p.border.withValues(alpha: 0.7),
+              width: 1,
             ),
-          ]),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Icon(
+                      complete
+                          ? Icons.check_circle_outline_rounded
+                          : groupIcon(g.id),
+                      size: 20,
+                      color: accent,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (widget.pinned) ...[
+                    Icon(Icons.push_pin, size: 13, color: p.accent),
+                    const SizedBox(width: 8),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: p.isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      complete ? 'DONE' : '${(progress * 100).round()}%',
+                      style: t.labelSmall?.copyWith(
+                        color: complete ? p.accent : p.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                g.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.titleMedium?.copyWith(
+                  color: p.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                desc,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: t.bodySmall?.copyWith(
+                  color: p.textMuted,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              ShimmerProgressBar(
+                value: progress,
+                height: 6,
+                color: accent,
+                glow: progress > 0.4 || complete,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Text(
+                    countLabel,
+                    style: t.bodySmall?.copyWith(color: p.textMuted),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'Open Queue',
+                    style: t.labelMedium?.copyWith(
+                      color: p.accent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -440,7 +546,7 @@ class _GroupCardState extends ConsumerState<_GroupCard>
       child: _removing
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: EdgeInsets.only(bottom: widget.compactBottom ? 0 : 14),
               child: Entrance(
                 index: widget.index,
                 enabled: widget.rich,

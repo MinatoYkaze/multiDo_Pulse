@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../../core/widgets/apple_motion.dart';
 import '../../../core/widgets/pulse_mark.dart';
 import 'auth_controller.dart';
 
@@ -90,6 +92,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final nativeError = ref.watch(nativeAuthErrorProvider);
     final busy = _busy || nativeBusy;
     final error = nativeError ?? _error;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
     return Scaffold(
       body: Stack(children: [
         // Deep top-down ambient glow + concentric rings (matching reference)
@@ -109,55 +112,81 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
-        Positioned(
-          top: -80,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: IgnorePointer(
-              child: SizedBox(
-                width: 340,
-                height: 340,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    for (final r in [160.0, 118.0, 78.0])
-                      Container(
-                        width: r * 2,
-                        height: r * 2,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: p.accent.withValues(alpha: p.isDark ? 0.12 : 0.18),
-                            width: 1,
+        if (isDesktop)
+          // Breathing concentric radar pulse rings (desktop web only)
+          Positioned.fill(
+            child: Center(
+              child: RadarPulseRings(
+                ringColor: p.border,
+                innerSize: 420,
+                outerSize: 640,
+              ),
+            ),
+          )
+        else
+          Positioned(
+            top: -80,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: IgnorePointer(
+                child: SizedBox(
+                  width: 340,
+                  height: 340,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      for (final r in [160.0, 118.0, 78.0])
+                        Container(
+                          width: r * 2,
+                          height: r * 2,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: p.accent.withValues(alpha: p.isDark ? 0.12 : 0.18),
+                              width: 1,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 448),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 650),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, v, child) => Opacity(
-                    opacity: v,
-                    child: Transform.translate(
-                        offset: Offset(0, 20 * (1 - v)), child: child),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      GestureDetector(
+                child: AppleEnter(
+                  duration: const Duration(milliseconds: 420),
+                  offsetY: 14,
+                  startScale: 0.98,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: Container(
+                        padding: const EdgeInsets.all(32),
+                        decoration: BoxDecoration(
+                          color: p.surface1.withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: p.border, width: 1),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: p.isDark ? 0.45 : 0.08),
+                              blurRadius: 40,
+                              offset: const Offset(0, 20),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: _handleLogoTap,
                         child: const PulseMark(size: 72, animate: true),
@@ -218,6 +247,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
+      ),
+    ),
+  ),
       ]),
     );
   }

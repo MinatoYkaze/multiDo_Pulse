@@ -1,22 +1,27 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/focus/presentation/focus_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/theme_controller.dart';
+import '../widgets/apple_motion.dart';
 import '../widgets/dynamic_island.dart';
 
 class _NavItem {
-  const _NavItem(this.icon, this.label);
+  const _NavItem(this.icon, this.desktopIcon, this.label, this.desktopLabel);
   final IconData icon;
+  final IconData desktopIcon;
   final String label;
+  final String desktopLabel;
 }
 
 const _items = <_NavItem>[
-  _NavItem(Icons.task_alt_rounded, 'Today'),
-  _NavItem(Icons.timer_outlined, 'Focus'),
-  _NavItem(Icons.folder_outlined, 'Projects'),
-  _NavItem(Icons.insights_rounded, 'Analytics'),
+  _NavItem(Icons.task_alt_rounded, Icons.check_circle_rounded, 'Today', 'Today'),
+  _NavItem(Icons.timer_outlined, Icons.timer_outlined, 'Focus', 'Focus Mode'),
+  _NavItem(Icons.folder_outlined, Icons.folder_outlined, 'Projects', 'Projects'),
+  _NavItem(Icons.insights_rounded, Icons.insights_rounded, 'Analytics', 'Analytics'),
 ];
 
 class AppShell extends ConsumerWidget {
@@ -31,6 +36,42 @@ class AppShell extends ConsumerWidget {
         context.go('/focus/milestone');
       }
     });
+
+    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+
+    final animatedShell = AnimatedSwitcher(
+      duration: Duration(milliseconds: isDesktop ? 360 : 340),
+      switchInCurve: isDesktop ? AppleMotion.enterCurve : Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, anim) {
+        final curve = isDesktop ? AppleMotion.enterCurve : Curves.easeOutCubic;
+        final slide = Tween<Offset>(
+          begin: Offset(0, isDesktop ? 0.03 : 0.04),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: anim, curve: curve));
+        final scale = Tween<double>(
+          begin: isDesktop ? 0.985 : 0.96,
+          end: 1.0,
+        ).animate(CurvedAnimation(parent: anim, curve: curve));
+        return FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: slide,
+            child: ScaleTransition(scale: scale, child: child),
+          ),
+        );
+      },
+      child: KeyedSubtree(
+        key: ValueKey<int>(shell.currentIndex),
+        child: shell,
+      ),
+    );
+
+    void onSelectTab(int i) {
+      ref.read(hapticsProvider).selection();
+      shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    }
+
     return PopScope(
       canPop: shell.currentIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -39,46 +80,280 @@ class AppShell extends ConsumerWidget {
           shell.goBranch(0);
         }
       },
-      child: Scaffold(
-      extendBody: true,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 340),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, anim) {
-              final slide = Tween<Offset>(
-                begin: const Offset(0, 0.04),
-                end: Offset.zero,
-              ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic));
-              final scale = Tween<double>(begin: 0.96, end: 1.0).animate(
-                CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
-              );
-              return FadeTransition(
-                opacity: anim,
-                child: SlideTransition(
-                  position: slide,
-                  child: ScaleTransition(scale: scale, child: child),
-                ),
-              );
-            },
-            child: KeyedSubtree(
-              key: ValueKey<int>(shell.currentIndex),
-              child: shell,
+      child: isDesktop
+          ? Scaffold(
+              body: Row(
+                children: [
+                  _DesktopSidebar(
+                    index: shell.currentIndex,
+                    onTap: onSelectTab,
+                  ),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        animatedShell,
+                        const DynamicIslandOverlay(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Scaffold(
+              extendBody: true,
+              resizeToAvoidBottomInset: false,
+              body: Stack(
+                children: [
+                  animatedShell,
+                  const DynamicIslandOverlay(),
+                ],
+              ),
+              bottomNavigationBar: _LiquidNavBar(
+                index: shell.currentIndex,
+                onTap: onSelectTab,
+              ),
+            ),
+    );
+  }
+}
+
+class _DesktopSidebar extends ConsumerWidget {
+  const _DesktopSidebar({required this.index, required this.onTap});
+  final int index;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    final user = ref.watch(authControllerProvider).valueOrNull;
+    final displayName = user?.displayName ?? 'Pulse User';
+
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
+          width: 256,
+          decoration: BoxDecoration(
+            color: p.surface1.withValues(alpha: 0.82),
+            border: Border(
+              right: BorderSide(color: p.border, width: 1),
             ),
           ),
-          const DynamicIslandOverlay(),
-        ],
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Brand Mark
+              AppleInteractiveSurface(
+                hoverLift: 0,
+                pressScale: 0.97,
+                hoverScale: 1.02,
+                onTap: () => onTap(0),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFB8F2E6),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFB8F2E6).withValues(alpha: 0.28),
+                              blurRadius: 16,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.bolt_rounded,
+                          color: Color(0xFF003731),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pulse',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: p.textPrimary,
+                                  height: 1.1,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Focus Suite',
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  color: p.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 32),
+
+              // Primary Navigation
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _items.length; i++) ...[
+                    _SidebarNavTile(
+                      item: _items[i],
+                      selected: i == index,
+                      onTap: () => onTap(i),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                ],
+              ),
+
+              const Spacer(),
+
+              // Workspace Account Footer
+              Container(
+                padding: const EdgeInsets.only(top: 16),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: p.border, width: 1)),
+                ),
+                child: AppleInteractiveSurface(
+                  hoverLift: -1,
+                  pressScale: 0.97,
+                  onTap: () => context.push('/settings'),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: p.surface2.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: p.border, width: 1),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: p.accent.withValues(alpha: 0.16),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.person_rounded,
+                            size: 18,
+                            color: p.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      color: p.textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                              Text(
+                                'Settings & Profile',
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                      color: p.textMuted,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      bottomNavigationBar: _LiquidNavBar(
-        index: shell.currentIndex,
-        onTap: (i) {
-          ref.read(hapticsProvider).selection();
-          shell.goBranch(i, initialLocation: i == shell.currentIndex);
-        },
-      ),
+    );
+  }
+}
+
+class _SidebarNavTile extends StatefulWidget {
+  const _SidebarNavTile({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_SidebarNavTile> createState() => _SidebarNavTileState();
+}
+
+class _SidebarNavTileState extends State<_SidebarNavTile> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final bgColor = widget.selected
+        ? const Color(0xFFB8F2E6)
+        : (_hovered ? p.surface3.withValues(alpha: 0.7) : Colors.transparent);
+    final fgColor = widget.selected
+        ? const Color(0xFF003731)
+        : (_hovered ? p.textPrimary : p.textMuted);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AppleInteractiveSurface(
+        hoverLift: 0,
+        pressScale: 0.96,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: AppleMotion.springDuration,
+          curve: AppleMotion.springCurve,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: widget.selected
+                ? [
+                    BoxShadow(
+                      color: const Color(0xFFB8F2E6).withValues(alpha: 0.22),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            children: [
+              Icon(widget.item.desktopIcon, size: 20, color: fgColor),
+              const SizedBox(width: 12),
+              Text(
+                widget.item.desktopLabel,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: fgColor,
+                      fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
