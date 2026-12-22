@@ -1,11 +1,12 @@
+
 name: obsidian_todo
 description: Animated minimal productivity & collaborative to-do app (Obsidian Pulse / Obsidian Apple Precision).
 publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
-  flutter: ">=3.19.0"
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
@@ -22,8 +23,8 @@ dependencies:
   fl_chart: ^0.68.0
   url_launcher: ^6.3.0
   app_links: ^6.1.4
-  flutter_web_auth_2: ^5.0.3
-  intl: ^0.19.0
+  flutter_web_auth_2: ^6.1.0
+  intl: ^0.20.3
   collection: ^1.18.0
   equatable: ^2.0.5
   cupertino_icons: ^1.0.8
@@ -41,5 +42,3 @@ flutter:
   assets:
     - assets/sounds/
     - assets/icon/
-dependency_overrides:
-  flutter_web_auth_2: ^5.0.3

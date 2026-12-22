@@ -70,9 +70,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data
-                    android:scheme="multido"
-                    android:host="auth"
-                    android:path="/callback" />
+                    android:scheme="multido" />
             </intent-filter>
 
         </activity>

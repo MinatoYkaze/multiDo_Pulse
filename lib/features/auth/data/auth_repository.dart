@@ -115,6 +115,9 @@ Future<UserPost?> signInWithGoogle() async {
     callback = await FlutterWebAuth2.authenticate(
       url: loginUrl.toString(),
       callbackUrlScheme: Api.nativeCallbackScheme,
+      options: const FlutterWebAuth2Options(
+    preferAuthTabs: false,
+  ),
     );
     debugPrint('[OAuth] callback received');
   } on PlatformException catch (e) {
