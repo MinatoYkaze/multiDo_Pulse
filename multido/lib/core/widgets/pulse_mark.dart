@@ -43,6 +43,8 @@ class _PulseMarkState extends State<PulseMark>
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
+              // Dark emerald-to-obsidian diagonal tile backdrop behind app_icon.png:
+              // #1C2E22 (muted forest highlight) -> #121C16 (mid slate green) -> #0A0F0C (deep shadow).
               colors: [Color(0xFF1C2E22), Color(0xFF121C16), Color(0xFF0A0F0C)],
             ),
             border: Border.all(color: p.accent.withValues(alpha: 0.25)),
@@ -52,22 +54,15 @@ class _PulseMarkState extends State<PulseMark>
                   blurRadius: 10 + 26 * t),
             ],
           ),
-          child: Stack(alignment: Alignment.center, children: [
-            Icon(Icons.show_chart_rounded, size: s * 0.56, color: p.accent),
-            Positioned(
-              top: s * 0.06,
-              right: s * 0.06,
-              child: Container(
-                width: s * 0.17,
-                height: s * 0.17,
-                decoration: BoxDecoration(
-                  color: p.accent,
-                  shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: p.accent, blurRadius: 6)],
-                ),
-              ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(p.isTerminal ? 4 : s * 0.26),
+            child: Image.asset(
+              'assets/icon/app_icon.png',
+              width: s,
+              height: s,
+              fit: BoxFit.cover,
             ),
-          ]),
+          ),
         );
       },
     );

@@ -14,10 +14,10 @@ import '../../tasks/presentation/tasks_controller.dart';
 import 'analytics_providers.dart';
 
 const _sliceColors = [
-  Color(0xFF39FF94),
-  Color(0xFF7DD3FC),
-  Color(0xFFFFD166),
-  Color(0xFFC4B5FD),
+  Color(0xFF9F85FF), // violet
+  Color(0xFF22C55E), // emerald
+  Color(0xFFFF5A36), // coral
+  Color(0xFFFACC15), // warm yellow
 ];
 
 class AnalyticsScreen extends ConsumerStatefulWidget {
@@ -103,6 +103,91 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       ref.read(hapticsProvider).selection();
                       setState(() => _range = AnalyticsRange.values[i]);
                     },
+                  ),
+                  const SizedBox(height: 14),
+
+                  // ── Bento Time Activity card ──
+                  _Card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF22C55E),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.schedule_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text('Time Activity', style: t.titleMedium),
+                            ),
+                            Text(
+                              '${focusH.toStringAsFixed(1)}h / ${goalH.toStringAsFixed(0)}h',
+                              style: t.labelSmall?.copyWith(color: p.textMuted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: SizedBox(
+                            height: 12,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: ((data.completedTotal.clamp(1, 999)) * 100) ~/
+                                      (data.totalTasks.clamp(1, 999)),
+                                  child: Container(color: const Color(0xFF9F85FF)),
+                                ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  flex: ((focusH / (goalH <= 0 ? 1 : goalH)) * 60)
+                                      .round()
+                                      .clamp(8, 60),
+                                  child: Container(color: const Color(0xFF22C55E)),
+                                ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  flex: (100 -
+                                          ((data.completedTotal.clamp(0, 999)) * 100) ~/
+                                              (data.totalTasks.clamp(1, 999)))
+                                      .clamp(10, 50),
+                                  child: Container(color: const Color(0xFFFF5A36)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 6,
+                          children: [
+                            _LegendDot(
+                              color: const Color(0xFF9F85FF),
+                              label: 'Tasks done',
+                            ),
+                            _LegendDot(
+                              color: const Color(0xFF22C55E),
+                              label: 'Focus time',
+                            ),
+                            _LegendDot(
+                              color: const Color(0xFFFF5A36),
+                              label: 'Remaining',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
 
@@ -571,5 +656,33 @@ class _Distribution extends StatelessWidget {
           ]),
         ),
     ]);
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: context.palette.textMuted),
+        ),
+      ],
+    );
   }
 }

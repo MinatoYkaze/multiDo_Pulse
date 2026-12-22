@@ -36,6 +36,7 @@ class _ShimmerProgressBarState extends State<ShimmerProgressBar>
       return Container(
         height: widget.height,
         width: c.maxWidth,
+        // Track background: 6% translucent white (#0FFFFFFF).
         decoration: BoxDecoration(color: const Color(0x0FFFFFFF), borderRadius: r),
         alignment: Alignment.centerLeft,
         child: TweenAnimationBuilder<double>(
@@ -66,7 +67,7 @@ class _ShimmerProgressBarState extends State<ShimmerProgressBar>
                         decoration: const BoxDecoration(
                           gradient: LinearGradient(colors: [
                             Colors.transparent,
-                            Color(0x66FFFFFF),
+                            Color(0x66FFFFFF), // 40% white sweeping shimmer sheen
                             Colors.transparent,
                           ]),
                         ),

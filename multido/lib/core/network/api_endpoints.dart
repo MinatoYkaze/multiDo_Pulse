@@ -10,6 +10,12 @@ class Api {
   /// (e.g. obsidiantodo://auth?access_token=...&refresh_token=...).
   static const callbackScheme = 'obsidiantodo';
 
+  /// Native Android/mobile OAuth callback deep link:
+  /// multido://auth/callback?code=...
+  static const nativeCallbackScheme = 'multido';
+  static const nativeCallbackHost = 'auth';
+  static const nativeCallbackPath = '/callback';
+
   /// Secret key for developer access without regular sign-in.
   /// Can be overridden at launch: --dart-define=DEV_SECRET_KEY=...
   static const devSecretKey =
@@ -23,6 +29,10 @@ class Api {
   // Auth
   static const googleLogin = '/auth/google/login';
   static const googleCallback = '/auth/google/callback';
+  static const googleNativeLogin = '/auth/google/native/login';
+  static const googleNativeCallback = '/auth/google/native/callback';
+  // Matches the deployed FastAPI route `/auth/google.native/exhange`.
+  static const googleNativeExchange = '/auth/google.native/exhange';
   static const refresh = '/auth/refresh';
   static const me = '/auth/me';
   static const logout = '/auth/Logout'; // capital L, as in the spec
@@ -38,6 +48,8 @@ class Api {
   static String group(int id) => '/groups/$id';
   static String groupTasks(int g) => '/groups/$g/tasks';
   static String groupTask(int g, int t) => '/groups/$g/tasks/$t';
+  static String groupTaskMyAssignment(int g, int t) =>
+      '/groups/$g/tasks/$t/my-assignment';
   static String groupMyTasks(int g) => '/groups/$g/my-tasks';
   static String groupSubtasks(int g, int t) => '/groups/$g/tasks/$t/subtasks';
   static String groupSubtask(int g, int s) => '/groups/$g/tasks/subtasks/$s';
@@ -48,6 +60,8 @@ class Api {
       '/groups/invitations/$invitationId/respond';
   static String groupLeave(int g) => '/groups/$g/leave';
   static String groupMember(int g, int userId) => '/groups/$g/members/$userId';
+  static String groupMemberRole(int g, int userId) =>
+      '/groups/$g/members/$userId/role';
 
   // AI
   static const aiChat = '/ai/chat';

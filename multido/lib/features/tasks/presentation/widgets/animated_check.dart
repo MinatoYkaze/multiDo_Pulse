@@ -32,6 +32,9 @@ class AnimatedCheck extends StatefulWidget {
 
 class _AnimatedCheckState extends State<AnimatedCheck>
     with TickerProviderStateMixin {
+  /// Confetti/sparkle particle colors emitted when a task is checked complete:
+  /// electric green (#39FF94), matrix green (#00E37E), soft mint (#A5FFBD),
+  /// aqua spark (#78FFD6), and pure white (#FFFFFF).
   static const _burstColors = [
     Color(0xFF39FF94),
     Color(0xFF00E37E),
@@ -151,11 +154,9 @@ class _AnimatedCheckState extends State<AnimatedCheck>
   Widget _box(AppPalette p) {
     final done = widget.value;
     final s = widget.size;
-    final idle = p.usesGlass
-        ? (p.isDark
-            ? Colors.white.withValues(alpha: 0.3)
-            : Colors.black.withValues(alpha: 0.25))
-        : p.textMuted;
+    final idle = !p.isDark
+        ? Colors.white
+        : p.onAccent.withValues(alpha: 0.65);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       width: s,

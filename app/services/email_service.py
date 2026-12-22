@@ -1,21 +1,71 @@
+"""
+SMTP email delivery service for group workspace invitations.
+
+Uses Gmail SMTP over SSL (`smtp.gmail.com:465`) with credentials from
+`SMTP_EMAIL` and `SMTP_PASSWORD`. Sanitizes header values against CRLF
+injection and HTML-escapes all interpolated user strings.
+"""
+
+import html
 import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+
+def _validate_no_newlines(value: str, field_name: str) -> str:
+    """Rejects CR/LF characters to prevent SMTP header injection attacks."""
+    if "\r" in value or "\n" in value:
+        raise ValueError(f"Invalid newline character in {field_name}")
+    return value.strip()
+
+
+def _strip_header_newlines(value: str) -> str:
+    """Replaces any CR/LF characters in free-text fields (like group names) with spaces."""
+    return value.replace("\r", " ").replace("\n", " ").strip()
+
+
+def is_email_configured() -> bool:
+    """Returns `True` when both `SMTP_EMAIL` and `SMTP_PASSWORD` are non-empty."""
+    smtp_email = (os.getenv("SMTP_EMAIL") or "").strip()
+    smtp_password = (os.getenv("SMTP_PASSWORD") or "").strip()
+    return bool(smtp_email and smtp_password)
+
+
 def send_group_invitation(
     to_email: str,
     inviter_email: str,
     group_name: str,
-    accept_url: str
+    accept_url: str,
 ):
-    smtp_email = os.getenv("SMTP_EMAIL")
-    smtp_password = os.getenv("SMTP_PASSWORD")
+    """
+    Sends an HTML invitation email containing a one-click accept link.
+
+    Email template color legend:
+    - `#f4f6f9` — light slate page background around the card
+    - `#ffffff` — white invitation card surface & button label text
+    - `#1a202c` — dark charcoal heading text
+    - `#4a5568` — muted slate body paragraph text
+    - `#4f46e5` — indigo primary CTA button ("Accept Invitation")
+    - `#a0aec0` — light gray footer expiration notice text
+    - `#e2e8f0` — subtle gray divider above the footer
+    """
+    smtp_email = (os.getenv("SMTP_EMAIL") or "").strip()
+    smtp_password = (os.getenv("SMTP_PASSWORD") or "").strip()
 
     if not smtp_email or not smtp_password:
         raise ValueError("SMTP_EMAIL and SMTP_PASSWORD environment variables must be set.")
 
-    subject = f"You're invited to join {group_name}"
+    clean_to = _validate_no_newlines(to_email, "to_email")
+    clean_inviter = _validate_no_newlines(inviter_email, "inviter_email")
+    clean_group = _strip_header_newlines(group_name)
+    clean_url = _validate_no_newlines(accept_url, "accept_url")
+
+    subject = f"You're invited to join {clean_group}"
+
+    safe_group = html.escape(clean_group, quote=True)
+    safe_inviter = html.escape(clean_inviter, quote=True)
+    safe_url = html.escape(clean_url, quote=True)
 
     html_content = f"""
     <!DOCTYPE html>
@@ -70,11 +120,11 @@ def send_group_invitation(
     </head>
     <body>
         <div class="container">
-            <h2>You're invited to join {group_name}</h2>
-            <p><strong>{inviter_email}</strong> has invited you to collaborate in <strong>{group_name}</strong>.</p>
+            <h2>You're invited to join {safe_group}</h2>
+            <p><strong>{safe_inviter}</strong> has invited you to collaborate in <strong>{safe_group}</strong>.</p>
             <p>Click the button below to accept the invitation and join the group:</p>
             <div class="button-container">
-                <a href="{accept_url}" class="btn" target="_blank">Accept Invitation</a>
+                <a href="{safe_url}" class="btn" target="_blank">Accept Invitation</a>
             </div>
             <p class="footer">Please note: This invitation link will expire in 7 days.</p>
         </div>
@@ -85,10 +135,10 @@ def send_group_invitation(
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
     msg["From"] = smtp_email
-    msg["To"] = to_email
+    msg["To"] = clean_to
 
     msg.attach(MIMEText(html_content, "html"))
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
         server.login(smtp_email, smtp_password)
-        server.sendmail(smtp_email, to_email, msg.as_string())
+        server.sendmail(smtp_email, clean_to, msg.as_string())

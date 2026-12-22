@@ -28,8 +28,8 @@ class GroupRepository {
         parse: (d) => ApiClient.obj(d, Group.fromJson),
       );
 
-  /// PUT /groups/{id}
-  Future<Group> update(int id, UpdateGroup body) => _api.put(
+  /// PATCH /groups/{id}
+  Future<Group> update(int id, UpdateGroup body) => _api.patch(
         Api.group(id),
         body: body.toJson(),
         parse: (d) => ApiClient.obj(d, Group.fromJson),
@@ -48,11 +48,28 @@ class GroupRepository {
       );
 
   /// POST /groups/{group_id}/invite
-  Future<InGroupInvitationResponse> invite(int groupId, String email) =>
+  Future<InGroupInvitationResponse> invite(
+    int groupId,
+    String email, {
+    Role invitedRole = Role.member,
+  }) =>
       _api.post(
         Api.groupInvite(groupId),
-        body: GroupInvitationBase(email: email).toJson(),
+        body: GroupInvitationBase(email: email, invitedRole: invitedRole)
+            .toJson(),
         parse: (d) => ApiClient.obj(d, InGroupInvitationResponse.fromJson),
+      );
+
+  /// PATCH /groups/{group_id}/members/{user_id}/role
+  Future<GroupMemberResponse> updateMemberRole(
+    int groupId,
+    int userId,
+    Role role,
+  ) =>
+      _api.patch(
+        Api.groupMemberRole(groupId, userId),
+        body: GroupMemberRoleUpdate(role: role).toJson(),
+        parse: (d) => ApiClient.obj(d, GroupMemberResponse.fromJson),
       );
 
   /// POST /groups/{group_id}/leave

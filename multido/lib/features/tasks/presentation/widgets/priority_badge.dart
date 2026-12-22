@@ -2,7 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/theme/app_palette.dart';
 
+/// UI color and label helpers for [Priority] badges and dots.
+/// Used across `task_row.dart`, `group_task_row.dart`, `task_detail_screen.dart`,
+/// and task editor sheets.
 extension PriorityUi on Priority {
+  /// Returns the semantic color for each priority level:
+  /// - `urgent`: `#FF3366` (vivid neon rose-red for highest urgency)
+  /// - `high`: active `ColorScheme.error`
+  /// - `medium`: `p.warning` (Pulse terminal) or `#FFD166` (warm amber, Apple Precision)
+  /// - `low`: `p.accent` (brand green/mint)
   Color color(BuildContext context) {
     final p = context.palette;
     switch (this) {
@@ -105,30 +113,24 @@ class _PriorityBadgeState extends State<PriorityBadge>
           AnimatedBuilder(
             animation: _c,
             builder: (_, __) => Container(
-              width: 6,
-              height: 6,
+              width: 10,
+              height: 10,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 1 - 0.55 * _c.value),
+                color: color.withValues(alpha: 1 - 0.35 * _c.value),
                 shape: BoxShape.circle,
                 boxShadow: (widget.priority == Priority.high ||
                         widget.priority == Priority.urgent)
                     ? [
                         BoxShadow(
-                            color: color.withValues(alpha: 0.6 * _c.value),
-                            blurRadius: 6)
+                            color: color.withValues(alpha: 0.65 * _c.value),
+                            blurRadius: 8)
                       ]
                     : null,
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          Text(widget.priority.tag,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: color, fontWeight: FontWeight.w700)),
           if (widget.onTap != null) ...[
-            const SizedBox(width: 2),
+            const SizedBox(width: 4),
             Icon(Icons.expand_more_rounded, size: 14, color: color),
           ],
         ]),

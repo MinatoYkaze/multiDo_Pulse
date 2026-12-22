@@ -3,6 +3,7 @@ import '../../../core/models/models.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/group_repository.dart';
 import '../data/invitation_repository.dart';
+import 'groups_providers.dart' as gp;
 
 // ---------------------------------------------------------------------------
 // Groups List Controller
@@ -179,7 +180,7 @@ class GroupTasksController
       final saved = await _repo.updateTask(
         arg,
         task.id,
-        GroupTaskUpdate(isCompleted: updatedCompleted),
+        GroupTaskUpdate(title: task.title),
       );
       _applyLocalTask(saved.copyWith(subtasks: task.subtasks));
     } catch (_) {
@@ -341,11 +342,12 @@ class InvitationsController
     return await _repo.getInvitations();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool silent = false}) async {
     try {
       final list = await _repo.getInvitations();
       state = AsyncData(list);
     } catch (e, st) {
+      if (silent) return;
       if (!state.hasValue) state = AsyncError(e, st);
       rethrow;
     }
@@ -365,7 +367,15 @@ class InvitationsController
       state = AsyncData([updated, ...list]);
     }
     if (status == InvitationStatus.accepted) {
-      await ref.read(groupsControllerProvider.notifier).refresh();
+      if (ref.exists(groupsControllerProvider)) {
+        await ref.read(groupsControllerProvider.notifier).refresh();
+      }
+      if (ref.exists(gp.groupsControllerProvider)) {
+        await ref.read(gp.groupsControllerProvider.notifier).reload(silent: true);
+      }
+      if (ref.exists(gp.groupMembersProvider(updated.groupId))) {
+        await ref.read(gp.groupMembersProvider(updated.groupId).notifier).reload(silent: true);
+      }
     }
     return updated;
   }

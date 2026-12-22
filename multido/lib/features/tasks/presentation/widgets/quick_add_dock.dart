@@ -55,9 +55,11 @@ class _QuickAddDockState extends State<QuickAddDock> {
       decoration: BoxDecoration(
         color: p.usesGlass
             ? (p.isDark
+                // Dark glass dock: 90% charcoal (#191C20) blended with 5% neon green (#39FF94) on focus.
                 ? Color.alphaBlend(
                     _focused ? const Color(0x0D39FF94) : Colors.transparent,
                     const Color(0xE6191C20))
+                // Light glass dock: 95% white (#FFFFFF) blended with 8% accent on focus.
                 : Color.alphaBlend(
                     _focused ? p.accent.withValues(alpha: 0.08) : Colors.transparent,
                     const Color(0xF2FFFFFF)))

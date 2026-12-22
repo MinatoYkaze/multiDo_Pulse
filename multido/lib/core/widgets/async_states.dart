@@ -12,6 +12,9 @@ class SkeletonList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // Skeleton shimmer colors:
+    // - Glass mode: 4% white base (#0AFFFFFF) pulsing to 10% white highlight (#1AFFFFFF).
+    // - Solid mode: palette surface1 base pulsing to surface3 highlight.
     final base = p.usesGlass ? const Color(0x0AFFFFFF) : p.surface1;
     final hi = p.usesGlass ? const Color(0x1AFFFFFF) : p.surface3;
     return Shimmer.fromColors(

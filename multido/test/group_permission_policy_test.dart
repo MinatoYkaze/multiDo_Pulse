@@ -65,18 +65,47 @@ void main() {
       expect(ownerPolicy.canDeleteSubtask, true);
     });
 
-    test('Owner can edit and toggle any task', () {
+    test('Owner can edit any task, and toggle only if assigned', () {
+      expect(ownerPolicy.canViewAllTasks, true);
       expect(ownerPolicy.canEditTask(assignedTask), true);
       expect(ownerPolicy.canEditTask(otherTask), true);
-      expect(ownerPolicy.canToggleTaskStatus(assignedTask), true);
-      expect(ownerPolicy.canToggleTaskStatus(otherTask), true);
+      expect(ownerPolicy.canToggleTaskStatus(assignedTask), false);
+      expect(ownerPolicy.canToggleTaskStatus(otherTask), false);
       expect(ownerPolicy.canCreateSubtask(assignedTask), true);
     });
 
-    test('Owner can remove admin or regular members, but not self or another owner', () {
+    test('Owner can remove or change role of admin/member, but not self or another owner', () {
       expect(ownerPolicy.canRemoveMember(adminMember), true);
       expect(ownerPolicy.canRemoveMember(regularMember), true);
       expect(ownerPolicy.canRemoveMember(ownerMember), false); // Cannot remove self
+      expect(ownerPolicy.canChangeMemberRole(adminMember), true);
+      expect(ownerPolicy.canChangeMemberRole(regularMember), true);
+      expect(ownerPolicy.canChangeMemberRole(ownerMember), false);
+    });
+  });
+
+  group('GroupPermissionPolicy - Admin Permissions', () {
+    const adminPolicy = GroupPermissionPolicy(
+      currentUserId: 2,
+      group: testGroup,
+      userRole: Role.admin,
+    );
+
+    test('Admin can view/create/edit/assign tasks, but cannot delete tasks or remove members', () {
+      expect(adminPolicy.isOwner, false);
+      expect(adminPolicy.isAdmin, true);
+      expect(adminPolicy.canViewAllTasks, true);
+      expect(adminPolicy.canCreateTask, true);
+      expect(adminPolicy.canEditTask(assignedTask), true);
+      expect(adminPolicy.canAssignTask, true);
+      expect(adminPolicy.canDeleteTask, false);
+      expect(adminPolicy.canDeleteGroup, false);
+      expect(adminPolicy.canInviteMembers, false);
+      expect(adminPolicy.canRemoveMember(regularMember), false);
+      expect(adminPolicy.canChangeMemberRole(regularMember), false);
+      expect(adminPolicy.canChangeMemberRole(ownerMember), false);
+      expect(adminPolicy.canToggleTaskStatus(otherTask), true);
+      expect(adminPolicy.canToggleTaskStatus(assignedTask), false);
     });
   });
 
@@ -89,6 +118,7 @@ void main() {
 
     test('Regular member has restricted permissions strictly matching backend', () {
       expect(memberPolicy.isOwner, false);
+      expect(memberPolicy.canViewAllTasks, false);
       expect(memberPolicy.canInviteMembers, false);
       expect(memberPolicy.canDeleteGroup, false);
       expect(memberPolicy.canCreateTask, false);
@@ -97,8 +127,8 @@ void main() {
       expect(memberPolicy.canDeleteSubtask, false);
     });
 
-    test('Assignee can edit and toggle own task, but not others', () {
-      expect(memberPolicy.canEditTask(assignedTask), true);
+    test('Assignee can toggle own task and manage its subtasks, but cannot edit task details', () {
+      expect(memberPolicy.canEditTask(assignedTask), false);
       expect(memberPolicy.canToggleTaskStatus(assignedTask), true);
       expect(memberPolicy.canCreateSubtask(assignedTask), true);
 
@@ -107,10 +137,13 @@ void main() {
       expect(memberPolicy.canCreateSubtask(otherTask), false);
     });
 
-    test('Member cannot remove any member', () {
+    test('Member cannot remove or change role of any member', () {
       expect(memberPolicy.canRemoveMember(adminMember), false);
       expect(memberPolicy.canRemoveMember(regularMember), false);
       expect(memberPolicy.canRemoveMember(ownerMember), false);
+      expect(memberPolicy.canChangeMemberRole(adminMember), false);
+      expect(memberPolicy.canChangeMemberRole(regularMember), false);
+      expect(memberPolicy.canChangeMemberRole(ownerMember), false);
     });
   });
 

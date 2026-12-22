@@ -82,44 +82,92 @@ void main() {
     });
   });
 
-  group('Group Invitation Base', () {
-    test('GroupInvitationBase only serializes email matching FastAPI schema', () {
-      const inv = GroupInvitationBase(email: 'collab@team.io');
-      final j = inv.toJson();
-      expect(j.length, 1);
-      expect(j['email'], 'collab@team.io');
-      expect(j.containsKey('role'), false);
+  group('Group Invitation Base & Member Role Update', () {
+    test('GroupInvitationBase serializes email and invited_role matching FastAPI schema', () {
+      const invDefault = GroupInvitationBase(email: 'collab@team.io');
+      expect(invDefault.toJson(), {
+        'email': 'collab@team.io',
+        'invited_role': 'member',
+      });
+
+      const invAdmin = GroupInvitationBase(
+        email: 'admin@team.io',
+        invitedRole: Role.admin,
+      );
+      expect(invAdmin.toJson(), {
+        'email': 'admin@team.io',
+        'invited_role': 'admin',
+      });
+    });
+
+    test('GroupMemberRoleUpdate serializes role', () {
+      expect(
+        const GroupMemberRoleUpdate(role: Role.admin).toJson(),
+        {'role': 'admin'},
+      );
+      expect(
+        const GroupMemberRoleUpdate(role: Role.member).toJson(),
+        {'role': 'member'},
+      );
     });
   });
 
   group('Group Tasks and Subtasks', () {
-    test('GroupTasksCreate serializes assigned_to and priority correctly', () {
+    test('GroupTasksCreate serializes assignee_ids and priority correctly', () {
       final create = GroupTasksCreate(
         title: 'Design API Gateway',
         description: 'Set up rate limiting',
         priority: Priority.urgent,
         dueDate: DateTime.utc(2026, 12, 1),
-        assignedTo: 7,
+        assigneeIds: [7, 8, 9],
       );
 
       final j = create.toJson();
       expect(j['title'], 'Design API Gateway');
       expect(j['description'], 'Set up rate limiting');
       expect(j['priority'], 'urgent');
-      expect(j['assigned_to'], 7);
+      expect(j['assignee_ids'], [7, 8, 9]);
       expect(j.containsKey('due_date'), true);
     });
 
-    test('GroupTaskUpdate sends completed instead of is_completed for backend compatibility', () {
+    test('GroupTaskUpdate serializes assignee_ids and title', () {
       const update = GroupTaskUpdate(
         title: 'Updated title',
-        isCompleted: true,
+        assigneeIds: [7, 10],
       );
 
       final j = update.toJson();
       expect(j['title'], 'Updated title');
-      expect(j['completed'], true);
-      expect(j.containsKey('is_completed'), false);
+      expect(j['assignee_ids'], [7, 10]);
+      expect(j.containsKey('completed'), false);
+    });
+
+    test('GroupTaskResponse parses multi-assignee list and progress', () {
+      final json = {
+        'id': 55,
+        'group_id': 10,
+        'title': 'Multi-member task',
+        'completed': false,
+        'assignees': [
+          {'user_id': 1, 'username': 'Alice', 'completed': true, 'assigned_at': '2026-12-01T10:00:00Z'},
+          {'user_id': 2, 'username': 'Bob', 'completed': false, 'assigned_at': '2026-12-01T10:00:00Z'},
+          {'user_id': 3, 'username': 'Charlie', 'completed': false, 'assigned_at': '2026-12-01T10:00:00Z'},
+        ],
+      };
+
+      final t = GroupTaskResponse.fromJson(json);
+      expect(t.assignees.length, 3);
+      expect(t.completedAssigneesCount, 1);
+      expect(t.isAssignedTo(2), true);
+      expect(t.isAssignedTo(99), false);
+      expect(t.assignmentFor(1)?.completed, true);
+      expect(t.assignmentFor(2)?.completed, false);
+      expect(t.isCompleted, false);
+    });
+
+    test('GroupTaskAssignmentUpdate serializes completed', () {
+      const body = GroupTaskAssignmentUpdate(completed: true);
+      expect(body.toJson(), {'completed': true});
     });
 
     test('GroupSubtaskResponse parses group_task_id and completed', () {

@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/models.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/theme/theme_controller.dart';
 import '../../groups/data/ai_repository.dart';
+import '../../tasks/presentation/tasks_controller.dart';
 
 class ChatMessage {
   final String id;
@@ -79,12 +81,31 @@ class AIController extends StateNotifier<AIState> {
   AIController(this._repo, this._ref) : super(const AIState());
   final AIRepository _repo;
   final Ref _ref;
+  static const _threadPrefKey = 'ai_last_thread_id';
+
+  void _persistThreadId(String threadId) {
+    try {
+      _ref.read(sharedPrefsProvider).setString(_threadPrefKey, threadId);
+    } catch (_) {}
+  }
 
   Future<void> initConversation([String? existingThreadId]) async {
     if (existingThreadId != null && existingThreadId.isNotEmpty) {
+      _persistThreadId(existingThreadId);
       state = state.copyWith(threadId: existingThreadId);
       return;
     }
+    try {
+      final saved = _ref.read(sharedPrefsProvider).getString(_threadPrefKey);
+      if (saved != null && saved.isNotEmpty) {
+        final convs = await _repo.getConversations();
+        final match = convs.where((c) => c.threadId == saved).firstOrNull;
+        if (match != null) {
+          selectConversation(match);
+          return;
+        }
+      }
+    } catch (_) {}
     await newConversation();
   }
 
@@ -99,6 +120,7 @@ class AIController extends StateNotifier<AIState> {
       );
 
       final conv = await _repo.createConversation();
+      _persistThreadId(conv.threadId);
       _ref.invalidate(conversationsListProvider);
 
       state = state.copyWith(
@@ -132,6 +154,7 @@ class AIController extends StateNotifier<AIState> {
 
   void selectConversation(AIConversationResponse conv) {
     if (state.threadId == conv.threadId) return;
+    _persistThreadId(conv.threadId);
 
     state = state.copyWith(
       threadId: conv.threadId,
@@ -203,6 +226,10 @@ class AIController extends StateNotifier<AIState> {
         isUser: false,
         approval: res.approval,
       );
+
+      if (!res.isPendingApproval && _ref.exists(tasksControllerProvider)) {
+        _ref.invalidate(tasksControllerProvider);
+      }
 
       state = state.copyWith(
         messages: [...state.messages, aiMsg],
@@ -298,6 +325,10 @@ class AIController extends StateNotifier<AIState> {
         isUser: false,
         approval: res.approval,
       );
+
+      if (!res.isPendingApproval && _ref.exists(tasksControllerProvider)) {
+        _ref.invalidate(tasksControllerProvider);
+      }
 
       state = state.copyWith(
         messages: [...state.messages, aiMsg],

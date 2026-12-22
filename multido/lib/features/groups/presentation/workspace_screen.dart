@@ -44,7 +44,12 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   }
 
   Future<void> _reloadAll() async {
-    await _tasks.reload();
+    final policy = ref.read(groupPermissionProvider(_id));
+    if (policy.canViewAllTasks) {
+      await _tasks.reload();
+    } else {
+      await ref.read(myGroupTasksProvider(_id).notifier).reload();
+    }
     await ref.read(groupMembersProvider(_id).notifier).reload();
   }
 
@@ -68,7 +73,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final d = await GroupTaskEditorSheet.show(context, members: members, task: t);
     if (d == null) return;
     try {
-      await _tasks.edit(t, d.toUpdate(null));
+      await _tasks.edit(t, d.toUpdate());
     } catch (e) {
       _err(e);
     }
@@ -86,9 +91,13 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   }
 
   void _toggle(GroupTaskResponse t) async {
+    final policy = ref.read(groupPermissionProvider(_id));
+    final myId = ref.read(myUserIdProvider);
+    final mine = t.assignmentFor(myId);
+    if (mine == null) return;
     try {
       final h = ref.read(hapticsProvider);
-      if (!t.isCompleted) {
+      if (!mine.completed) {
         h.success();
         ref.read(audioFxProvider).playChime();
       } else {
@@ -96,7 +105,11 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       }
     } catch (_) {}
     try {
-      await _tasks.toggle(t);
+      if (policy.canViewAllTasks) {
+        await _tasks.toggleMyAssignment(t);
+      } else {
+        await ref.read(myGroupTasksProvider(_id).notifier).toggleMyAssignment(t);
+      }
     } catch (e) {
       _err(e);
     }
@@ -146,9 +159,9 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     }
   }
 
-  void _openMenu(Group g, Role? role) {
+  void _openMenu(Group g) {
     final p = context.palette;
-    final canManage = role?.canManageMembers ?? false;
+    final policy = ref.read(groupPermissionProvider(_id));
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -172,12 +185,15 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const SizedBox(height: 8),
               item(Icons.groups_2_outlined, 'Team & members', _openMembers),
-              if (canManage) ...[
-                item(Icons.person_add_alt_1_rounded, 'Invite people', () => InviteSheet.show(context, _id)),
+              if (policy.canInviteMembers)
+                item(Icons.person_add_alt_1_rounded, 'Invite people',
+                    () => InviteSheet.show(context, _id)),
+              if (policy.canEditGroup)
                 item(Icons.edit_outlined, 'Edit workspace', () => _editGroup(g)),
-              ],
-              if (role == Role.owner)
-                item(Icons.delete_outline_rounded, 'Delete workspace', () => _deleteGroup(g), danger: true),
+              if (policy.canDeleteGroup)
+                item(Icons.delete_outline_rounded, 'Delete workspace',
+                    () => _deleteGroup(g),
+                    danger: true),
               const SizedBox(height: 8),
             ]),
           ),
@@ -191,21 +207,24 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
     final groupAsync = ref.watch(groupDetailProvider(_id));
-    final allAsync = ref.watch(groupTasksProvider(_id));
+    final membersAsync = ref.watch(groupMembersProvider(_id));
+    final members = membersAsync.valueOrNull ?? const <GroupMemberResponse>[];
+    final policy = ref.watch(groupPermissionProvider(_id));
+    final myId = ref.watch(myUserIdProvider);
+    final canViewAll = policy.canViewAllTasks;
+    final allAsync = canViewAll ? ref.watch(groupTasksProvider(_id)) : null;
     final mineAsync = ref.watch(myGroupTasksProvider(_id));
-    final members = ref.watch(groupMembersProvider(_id)).valueOrNull ?? const <GroupMemberResponse>[];
-    final role = ref.watch(myRoleProvider(_id));
     final rich = ref.watch(richMotionProvider);
-    final stats = ref.watch(groupStatsProvider(_id));
     final navPad = MediaQuery.paddingOf(context).bottom;
     final group = groupAsync.valueOrNull;
 
-    // data source for the chosen tab (My tab merges optimistic edits from All)
-    final all = allAsync.valueOrNull;
+    // Regular members never fetch GET /groups/{id}/tasks; they only use GET /groups/{id}/my-tasks.
+    final effectiveMode = canViewAll ? _mode : 1;
+    final all = allAsync?.valueOrNull;
     final allById = {for (final x in all ?? const <GroupTaskResponse>[]) x.id: x};
     List<GroupTaskResponse>? source;
     AsyncValue<Object?> sourceState;
-    if (_mode == 0) {
+    if (effectiveMode == 0 && allAsync != null) {
       source = all;
       sourceState = allAsync;
     } else {
@@ -215,6 +234,11 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           .toList();
       sourceState = mineAsync;
     }
+    final stats = canViewAll
+        ? (all == null ? null : GroupStats.of(all))
+        : (mineAsync.valueOrNull == null
+            ? null
+            : GroupStats.of(mineAsync.valueOrNull!));
 
     List<GroupTaskResponse> visible = const [];
     var openCount = 0, doneCount = 0;
@@ -254,7 +278,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
                 ]),
               ),
-              _TaskButton(onTap: _addTask),
+              if (policy.canCreateTask) _TaskButton(onTap: _addTask),
             ]),
           ),
           Expanded(
@@ -282,18 +306,29 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                       stats: stats,
                       members: members,
                       lastSync: ref.read(groupTasksProvider(_id).notifier).lastSync,
-                      onMenu: () => _openMenu(g, role),
+                      onMenu: () => _openMenu(g),
                       onTeam: _openMembers,
                     ),
                     const SizedBox(height: 14),
-                    SlidingSegmented(
-                      labels: const ['All Group Tasks', 'My Assigned Tasks'],
-                      index: _mode,
-                      onChanged: (i) {
-                        ref.read(hapticsProvider).selection();
-                        setState(() => _mode = i);
-                      },
-                    ),
+                    if (canViewAll)
+                      SlidingSegmented(
+                        labels: const ['All Group Tasks', 'My Assigned Tasks'],
+                        index: _mode,
+                        onChanged: (i) {
+                          ref.read(hapticsProvider).selection();
+                          setState(() => _mode = i);
+                        },
+                      )
+                    else
+                      Row(children: [
+                        Icon(Icons.assignment_ind_outlined, size: 16, color: p.accent),
+                        const SizedBox(width: 6),
+                        Text('MY ASSIGNED TASKS',
+                            style: t.labelMedium?.copyWith(
+                                color: p.accent,
+                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w700)),
+                      ]),
                     const SizedBox(height: 12),
                     Row(children: [
                       _Chip(
@@ -326,9 +361,9 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                       )
                     else if (visible.isEmpty)
                       EmptyState(
-                        icon: _mode == 1 ? Icons.assignment_ind_outlined : Icons.task_alt_rounded,
-                        title: _mode == 1 ? 'Nothing assigned to you' : 'No tasks here',
-                        subtitle: _status == _Status.open
+                        icon: effectiveMode == 1 ? Icons.assignment_ind_outlined : Icons.task_alt_rounded,
+                        title: effectiveMode == 1 ? 'Nothing assigned to you' : 'No tasks here',
+                        subtitle: _status == _Status.open && policy.canCreateTask
                             ? 'Tap + Task to add one.'
                             : null,
                       )
@@ -339,12 +374,20 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                           task: visible[i],
                           index: i,
                           rich: rich,
+                          members: members,
+                          currentUserId: myId,
                           assignee: members.firstWhereOrNull((m) => m.userId == visible[i].assignedTo),
-                          onToggle: () => _toggle(visible[i]),
+                          onToggle: policy.canToggleTaskStatus(visible[i])
+                              ? () => _toggle(visible[i])
+                              : null,
                           onOpen: () => GroupTaskSheet.show(context,
                               groupId: _id, taskId: visible[i].id),
-                          onEdit: () => _editTask(visible[i]),
-                          onDelete: () => _deleteTask(visible[i]),
+                          onEdit: policy.canEditTask(visible[i])
+                              ? () => _editTask(visible[i])
+                              : null,
+                          onDelete: policy.canDeleteTask
+                              ? () => _deleteTask(visible[i])
+                              : null,
                         ),
                   ],
                 ),

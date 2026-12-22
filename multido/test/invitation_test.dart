@@ -47,9 +47,20 @@ class _CapturingAdapter implements HttpClientAdapter {
 
 void main() {
   group('In-App Group Invitation Models & Repositories', () {
-    test('GroupInvitationBase serializes email', () {
+    test('GroupInvitationBase serializes email and invited_role', () {
       const invite = GroupInvitationBase(email: 'user@example.com');
-      expect(invite.toJson(), {'email': 'user@example.com'});
+      expect(invite.toJson(), {
+        'email': 'user@example.com',
+        'invited_role': 'member',
+      });
+      const adminInvite = GroupInvitationBase(
+        email: 'admin@example.com',
+        invitedRole: Role.admin,
+      );
+      expect(adminInvite.toJson(), {
+        'email': 'admin@example.com',
+        'invited_role': 'admin',
+      });
     });
 
     test('GroupInvitationRespond serializes accepted and rejected', () {
@@ -71,6 +82,7 @@ void main() {
         'group_id': 5,
         'invited_user_id': 9,
         'invited_by': 6,
+        'invited_role': 'admin',
         'status': 'pending',
         'created_at': '2026-11-16T12:00:00Z',
         'responded_at': null,
@@ -81,6 +93,7 @@ void main() {
       expect(res.groupId, 5);
       expect(res.invitedUserId, 9);
       expect(res.invitedBy, 6);
+      expect(res.invitedRole, Role.admin);
       expect(res.status, InvitationStatus.pending);
       expect(res.respondedAt, isNull);
       expect(res.isExpired, isFalse);
@@ -129,7 +142,40 @@ void main() {
       expect(res.status, InvitationStatus.pending);
       expect(adapter.lastRequest?.method, 'POST');
       expect(adapter.lastRequest?.path, '/groups/5/invite');
-      expect(adapter.lastRequest?.data, {'email': 'collab@example.com'});
+      expect(adapter.lastRequest?.data, {
+        'email': 'collab@example.com',
+        'invited_role': 'member',
+      });
+    });
+
+    test('GroupRepository.updateMemberRole sends PATCH /groups/{group_id}/members/{user_id}/role',
+        () async {
+      final adapter = _CapturingAdapter();
+      adapter.responseToReturn = ResponseBody.fromString(
+        '''{
+          "id": 9,
+          "username": "collab",
+          "email": "collab@example.com",
+          "role": "admin",
+          "joined_at": "2026-11-16T12:00:00Z"
+        }''',
+        200,
+        headers: {
+          'content-type': ['application/json'],
+        },
+      );
+      final dio = Dio(
+          BaseOptions(baseUrl: 'https://taskflow-api-v1-225t.onrender.com'));
+      dio.httpClientAdapter = adapter;
+
+      final repo = GroupRepository(ApiClient(dio));
+      final updated = await repo.updateMemberRole(5, 9, Role.admin);
+
+      expect(updated.userId, 9);
+      expect(updated.role, Role.admin);
+      expect(adapter.lastRequest?.method, 'PATCH');
+      expect(adapter.lastRequest?.path, '/groups/5/members/9/role');
+      expect(adapter.lastRequest?.data, {'role': 'admin'});
     });
 
     test('InvitationRepository.getInvitations sends GET /groups/invitations',

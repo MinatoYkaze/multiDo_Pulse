@@ -69,6 +69,9 @@ class _ConfirmDialog extends StatelessWidget {
     final p = context.palette;
     final scheme = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
+    // Destructive color palette:
+    // - Pulse (terminal): uses ColorScheme error / errorContainer / onErrorContainer.
+    // - Apple Precision: #EF4444 (vivid red icon/accent), #DC2626 (confirm button fill), white label.
     final danger = p.isTerminal ? scheme.error : const Color(0xFFEF4444);
     final dangerBtn = p.isTerminal ? scheme.errorContainer : const Color(0xFFDC2626);
     final dangerFg = p.isTerminal ? scheme.onErrorContainer : Colors.white;
@@ -89,6 +92,7 @@ class _ConfirmDialog extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
+                    // Glass dialog surface: 90% dark slate (#16181F) or 96% white (#FFFFFF).
                     color: p.usesGlass
                         ? (p.isDark
                             ? const Color(0xE616181F)
@@ -96,6 +100,7 @@ class _ConfirmDialog extends StatelessWidget {
                         : p.surface2,
                     borderRadius: radius,
                     border: Border.all(
+                        // Glass rim: 10% white (dark) or 10% black (light).
                         color: p.usesGlass
                             ? (p.isDark
                                 ? const Color(0x1AFFFFFF)
@@ -103,6 +108,7 @@ class _ConfirmDialog extends StatelessWidget {
                             : p.border),
                     boxShadow: [
                       BoxShadow(
+                          // Deep elevation drop shadow: 65% black (dark) or 15% black (light).
                           color: p.isDark
                               ? const Color(0xA6000000)
                               : const Color(0x26000000),

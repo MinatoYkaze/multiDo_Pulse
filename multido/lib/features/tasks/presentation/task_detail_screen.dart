@@ -810,10 +810,18 @@ class _MetaGrid extends StatelessWidget {
                 tile(Icons.timer_outlined, p.warning),
               ]),
               const SizedBox(height: 12),
-              Text('${workMinutes}m Sprint',
+              Text(
+                  task.estimatedDuration != null
+                      ? (task.estimatedDuration! >= 60
+                          ? '${task.estimatedDuration! ~/ 60}h ${task.estimatedDuration! % 60 > 0 ? '${task.estimatedDuration! % 60}m' : ''}'.trim()
+                          : '${task.estimatedDuration}m Est.')
+                      : '${workMinutes}m Sprint',
                   style: t.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('1 Pomodoro cycle',
+              Text(
+                  task.estimatedDuration != null
+                      ? 'Estimated duration'
+                      : '1 Pomodoro cycle',
                   style: t.bodySmall?.copyWith(color: p.textMuted)),
             ]),
           ),

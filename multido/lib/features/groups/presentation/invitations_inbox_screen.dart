@@ -8,6 +8,8 @@ import '../../../core/theme/app_palette.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_controller.dart';
 import 'groups_controller.dart';
+import 'groups_providers.dart' as gp
+    show groupMembersProvider, groupsControllerProvider;
 
 /// In-app invitation inbox showing invitations received by the authenticated user.
 class InvitationsInboxScreen extends ConsumerStatefulWidget {
@@ -38,8 +40,12 @@ class _InvitationsInboxScreenState
       if (!mounted) return;
       final groupLabel = updated.groupName ?? 'Project #${updated.groupId}';
       if (status == InvitationStatus.accepted) {
+        ref.invalidate(gp.groupsControllerProvider);
+        ref.invalidate(gp.groupMembersProvider(updated.groupId));
+        final roleLabel =
+            '${updated.invitedRole.name[0].toUpperCase()}${updated.invitedRole.name.substring(1)}';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Joined $groupLabel.')),
+          SnackBar(content: Text('Joined $groupLabel as $roleLabel.')),
         );
         context.go('/projects/${updated.groupId}');
       } else {
@@ -255,13 +261,17 @@ class _InvitationsInboxScreenState
           const SizedBox(height: 12),
           Row(
             children: [
+              _roleBadge(context, inv.invitedRole),
+              const SizedBox(width: 10),
               Icon(Icons.schedule, size: 14, color: p.textMuted),
               const SizedBox(width: 6),
-              Text(
-                isExpired ? 'Expired $expiryText' : 'Expires $expiryText',
-                style: t.bodySmall?.copyWith(
-                  color: isExpired ? p.warning : p.textMuted,
-                  fontSize: 12,
+              Expanded(
+                child: Text(
+                  isExpired ? 'Expired $expiryText' : 'Expires $expiryText',
+                  style: t.bodySmall?.copyWith(
+                    color: isExpired ? p.warning : p.textMuted,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ],
@@ -306,6 +316,30 @@ class _InvitationsInboxScreenState
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  /// Renders a pill indicating the invited workspace role.
+  /// Admin uses warm amber (#FFD166); standard member uses `p.textMuted`.
+  Widget _roleBadge(BuildContext context, Role role) {
+    final p = context.palette;
+    final t = Theme.of(context).textTheme;
+    final color = role == Role.admin ? const Color(0xFFFFD166) : p.textMuted;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        'ROLE: ${role.name.toUpperCase()}',
+        style: t.labelSmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 10,
+        ),
       ),
     );
   }

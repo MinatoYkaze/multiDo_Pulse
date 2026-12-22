@@ -14,13 +14,15 @@ class AuthInterceptor extends QueuedInterceptor {
     required this.tokens,
     required this.dio,
     required this.onSessionExpired,
-  }) : _refreshDio = Dio(BaseOptions(
-          baseUrl: Api.baseUrl,
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 20),
-          headers: {'Accept': 'application/json'},
-          extra: {'withCredentials': true},
-        ));
+    Dio? refreshDio,
+  }) : _refreshDio = refreshDio ??
+            Dio(BaseOptions(
+              baseUrl: Api.baseUrl,
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 20),
+              headers: {'Accept': 'application/json'},
+              extra: {'withCredentials': true},
+            ));
 
   final TokenStorage tokens;
   final Dio dio; // main client, used to replay the failed request
@@ -31,6 +33,9 @@ class AuthInterceptor extends QueuedInterceptor {
   static const _publicPaths = <String>[
     Api.googleLogin,
     Api.googleCallback,
+    Api.googleNativeLogin,
+    Api.googleNativeCallback,
+    Api.googleNativeExchange,
     Api.refresh,
   ];
 
@@ -39,7 +44,7 @@ class AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onRequest(
-      RequestOptions options, RequestInterceptorHandler handler) async {
+      RequestOptions options, RequestInterceptorHandler handler) async  {
     if (!_isPublic(options)) {
       final t = await tokens.accessToken;
       if (t != null) options.headers['Authorization'] = 'Bearer $t';
@@ -85,7 +90,11 @@ class AuthInterceptor extends QueuedInterceptor {
       final t = await tokens.accessToken;
       req.headers['Authorization'] = 'Bearer $t';
       req.extra[_retriedKey] = true;
-      final res = await dio.fetch<dynamic>(req);
+      // Execute the retry on a bare Dio sharing `dio`'s options and adapter so
+      // a 401 on the retried request never deadlocks QueuedInterceptor.onError.
+      final retryDio = Dio(dio.options)
+        ..httpClientAdapter = dio.httpClientAdapter;
+      final res = await retryDio.fetch<dynamic>(req);
       handler.resolve(res);
     } on DioException catch (e) {
       handler.next(e);
@@ -110,12 +119,18 @@ class AuthInterceptor extends QueuedInterceptor {
         final data = res.data;
         if (data is Map) {
           final access = (data['access_token'] ?? data['token']) as String?;
-          if (access != null) {
+          final nextRefresh = data['refresh_token'] as String?;
+          if (access != null && access.isNotEmpty) {
             await tokens.save(
-                access: access, refresh: data['refresh_token'] as String?);
+              access: access,
+              refresh: (nextRefresh != null && nextRefresh.isNotEmpty)
+                  ? nextRefresh
+                  : null,
+            );
+            return true;
           }
         }
-        return true;
+        return kIsWeb;
       }
       return false;
     } on DioException {

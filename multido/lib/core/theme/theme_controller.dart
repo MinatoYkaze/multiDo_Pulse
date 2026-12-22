@@ -4,14 +4,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_palette.dart';
 
+/// ============================================================================
+/// AppPrefsState
+/// ============================================================================
+/// Immutable snapshot of all user-configurable appearance and behavior
+/// preferences persisted locally via `SharedPreferences`.
+///
+/// Watched by:
+/// - `main.dart` (rebuilds `MaterialApp` theme/dark mode when changed)
+/// - `settings_screen.dart` (displays and toggles every preference)
+/// - `focus_controller.dart` (reads `workMinutes`, `breakMinutes`, `autoStartBreaks`)
+/// - [Haptics] (checks `hapticsEnabled` before firing vibration feedback)
 class AppPrefsState {
+  /// Active design system (`obsidianPulse` or `obsidianApplePrecision`).
   final AppThemeVariant variant;
+
+  /// `true` for dark mode, `false` for light mode.
   final bool isDarkMode;
+
+  /// Global kill-switch for tactile haptic feedback across the app.
   final bool hapticsEnabled;
+
+  /// Global toggle for completion/interaction sound effects.
   final bool audioFx;
+
+  /// If `true`, focus timer automatically starts break intervals.
   final bool autoStartBreaks;
-  final int workMinutes; // 25 / 45 / 60
-  final int breakMinutes; // 5 / 10 / 15
+
+  /// Duration of a focus work session in minutes (25 / 45 / 60).
+  final int workMinutes;
+
+  /// Duration of a focus break session in minutes (5 / 10 / 15).
+  final int breakMinutes;
 
   const AppPrefsState({
     this.variant = AppThemeVariant.obsidianApplePrecision,
@@ -47,23 +71,25 @@ final sharedPrefsProvider = Provider<SharedPreferences>((ref) =>
     throw UnimplementedError(
         'Override sharedPrefsProvider in ProviderScope (see main.dart).'));
 
+/// Riverpod [Notifier] that loads and updates [AppPrefsState], writing every
+/// change straight through to `SharedPreferences` under the `_k*` keys below.
 class PrefsController extends Notifier<AppPrefsState> {
-  static const _kTheme = 'pref_theme_variant';
-  static const _kDarkMode = 'pref_dark_mode';
-  static const _kHaptics = 'pref_haptics';
-  static const _kAudio = 'pref_audio_fx';
-  static const _kAuto = 'pref_auto_breaks';
-  static const _kWork = 'pref_work_min';
-  static const _kBreak = 'pref_break_min';
+  static const _kTheme = 'pref_theme_variant'; // AppThemeVariant.name
+  static const _kDarkMode = 'pref_dark_mode'; // bool
+  static const _kHaptics = 'pref_haptics'; // bool
+  static const _kAudio = 'pref_audio_fx'; // bool
+  static const _kAuto = 'pref_auto_breaks'; // bool
+  static const _kWork = 'pref_work_min'; // int (minutes)
+  static const _kBreak = 'pref_break_min'; // int (minutes)
 
   SharedPreferences get _p => ref.read(sharedPrefsProvider);
 
+  /// Hydrates initial preference state from `SharedPreferences`, falling back
+  /// to sensible defaults on first launch.
   @override
   AppPrefsState build() {
-    final name = _p.getString(_kTheme);
     return AppPrefsState(
-      variant: AppThemeVariant.values.firstWhere((v) => v.name == name,
-          orElse: () => AppThemeVariant.obsidianApplePrecision),
+      variant: AppThemeVariant.obsidianApplePrecision,
       isDarkMode: _p.getBool(_kDarkMode) ?? true,
       hapticsEnabled: _p.getBool(_kHaptics) ?? true,
       audioFx: _p.getBool(_kAudio) ?? true,

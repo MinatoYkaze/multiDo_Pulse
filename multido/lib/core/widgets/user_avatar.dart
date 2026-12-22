@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../theme/app_palette.dart';
@@ -7,27 +8,18 @@ class UserAvatar extends StatelessWidget {
   final UserPost? user;
   final double size;
 
-  String get _initials {
-    final n = user?.displayName.trim() ?? '?';
-    final parts = n.split(RegExp(r'\s+'));
-    final s = parts.length > 1
-        ? '${parts.first[0]}${parts.last[0]}'
-        : n.substring(0, n.length.clamp(1, 2));
-    return s.toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final radius = BorderRadius.circular(p.isTerminal ? 4 : size * 0.34);
+    final radius = BorderRadius.circular(p.isTerminal ? 4 : size * 0.5);
     final fallback = Container(
       color: p.surface3,
       alignment: Alignment.center,
-      child: Text(_initials,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: p.accent,
-              fontSize: size * 0.34,
-              fontWeight: FontWeight.w700)),
+      child: Icon(
+        CupertinoIcons.person,
+        size: size * 0.54,
+        color: p.accent,
+      ),
     );
     final url = user?.picture;
     return Container(
