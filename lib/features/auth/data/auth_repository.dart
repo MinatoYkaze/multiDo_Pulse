@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/models/models.dart';
 import '../../../core/network/api_client.dart';
@@ -102,41 +103,76 @@ Future<UserPost?> signInWithGoogle() async {
     return null;
   }
 
-  // Native OAuth — capture the deep-link callback.
+  // Native OAuth — capture the deep-link callback via CallbackActivity.
   final loginUrl = Uri.parse(
     '${Api.baseUrl}${Api.googleNativeLogin}',
   );
+  debugPrint('[OAuth] launch started: url=$loginUrl callbackUrlScheme=${Api.nativeCallbackScheme}');
 
-  final callback = await FlutterWebAuth2.authenticate(
-    url: loginUrl.toString(),
-    callbackUrlScheme: 'multido',
-  );
-
-  final callbackUri = Uri.parse(callback);
-
-  final error = callbackUri.queryParameters['error'];
-
-  if (error != null) {
-    throw ApiException('Google sign-in failed: $error');
+  late final String callback;
+  try {
+    debugPrint('[OAuth] opening browser / Auth Tab via flutter_web_auth_2');
+    callback = await FlutterWebAuth2.authenticate(
+      url: loginUrl.toString(),
+      callbackUrlScheme: Api.nativeCallbackScheme,
+    );
+    debugPrint('[OAuth] callback received');
+  } on PlatformException catch (e) {
+    final upper = e.code.toUpperCase();
+    final isUserCancelled = upper == 'CANCELED' || upper == 'CANCELLED';
+    debugPrint(
+      '[OAuth] PlatformException: code=${e.code} message=${e.message} userCancelled=$isUserCancelled',
+    );
+    if (isUserCancelled) {
+      throw const ApiException('Sign-in was cancelled.');
+    }
+    throw ApiException(
+      'Google sign-in failed (${e.code}): ${e.message ?? 'Unknown platform error'}',
+    );
   }
 
-  final code = callbackUri.queryParameters['code'];
+  final callbackUri = Uri.parse(callback);
+  debugPrint(
+    '[OAuth] callback URI received: scheme=${callbackUri.scheme} host=${callbackUri.host} path=${callbackUri.path} queryKeys=${callbackUri.queryParameters.keys.toList()}',
+  );
+
+  final extracted = extractNativeAuthCallback(callbackUri);
+  final error = extracted?.error ?? callbackUri.queryParameters['error']?.trim();
+  final code = extracted?.code ?? callbackUri.queryParameters['code']?.trim();
+
+  debugPrint(
+    '[OAuth] callback parsed: codePresent=${code != null && code.isNotEmpty} errorPresent=${error != null && error.isNotEmpty}',
+  );
+
+  if (error != null && error.isNotEmpty) {
+    throw ApiException('Google sign-in failed: $error');
+  }
 
   if (code == null || code.isEmpty) {
     throw const ApiException('No authorization code received.');
   }
 
   // Exchange the one-time code for JWT tokens.
-  final response = await _api.post<Map<String, dynamic>>(
-    Api.googleNativeExchange,
-    body: {'code': code},
-    parse: (data) => Map<String, dynamic>.from(data as Map),
+  debugPrint('[OAuth] exchange request started: endpoint=${Api.googleNativeExchange}');
+  final Map<String, dynamic> response;
+  try {
+    response = await _api.post<Map<String, dynamic>>(
+      Api.googleNativeExchange,
+      body: {'code': code},
+      parse: (data) => Map<String, dynamic>.from(data as Map),
+    );
+  } on ApiException catch (e) {
+    debugPrint('[OAuth] exchange failed: status=${e.statusCode} message=${e.message}');
+    rethrow;
+  }
+
+  final accessToken = (response['access_token'] ?? response['token']) as String?;
+  final refreshToken = response['refresh_token'] as String?;
+  debugPrint(
+    '[OAuth] exchange response received: status=200 accessTokenPresent=${accessToken != null && accessToken.isNotEmpty} refreshTokenPresent=${refreshToken != null && refreshToken.isNotEmpty}',
   );
 
-  final accessToken = response['access_token'] as String?;
-  final refreshToken = response['refresh_token'] as String?;
-
-  if (accessToken == null || refreshToken == null) {
+  if (accessToken == null || accessToken.isEmpty || refreshToken == null || refreshToken.isEmpty) {
     throw const ApiException('Invalid token response.');
   }
 

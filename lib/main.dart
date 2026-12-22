@@ -6,12 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/network/api_endpoints.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/offline_cache.dart';
 import 'core/sync/sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
-import 'features/auth/presentation/auth_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +51,7 @@ class _ObsidianAppState extends ConsumerState<ObsidianApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb) {
-      _initNativeAuthLinks();
+      _initDeepLinks();
     }
   }
 
@@ -69,19 +69,28 @@ class _ObsidianAppState extends ConsumerState<ObsidianApp>
     }
   }
 
-  Future<void> _initNativeAuthLinks() async {
+  Future<void> _initDeepLinks() async {
     final appLinks = AppLinks();
     try {
       final initial = await appLinks.getInitialLink();
       if (initial != null && mounted) {
-        unawaited(
-            ref.read(authControllerProvider.notifier).handleNativeAuthUri(initial));
+        _handleDeepLink(initial);
       }
     } catch (_) {}
     _linkSub = appLinks.uriLinkStream.listen((uri) {
       if (!mounted) return;
-      unawaited(ref.read(authControllerProvider.notifier).handleNativeAuthUri(uri));
+      _handleDeepLink(uri);
     });
+  }
+
+  void _handleDeepLink(Uri uri) {
+    // Google OAuth callbacks (multido://auth/callback) are owned exclusively
+    // by flutter_web_auth_2.CallbackActivity; only route non-auth deep links.
+    if (uri.scheme == Api.nativeCallbackScheme &&
+        uri.host == 'groups' &&
+        uri.path.startsWith('/invitations')) {
+      ref.read(routerProvider).go(Routes.invitations);
+    }
   }
 
   @override

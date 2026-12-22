@@ -54,9 +54,16 @@
                     android:pathPrefix="/invitations" />
             </intent-filter>
 
-            <!-- Native Google OAuth callback:
-                 multido://auth/callback?code=... -->
-            <intent-filter>
+        </activity>
+
+        <!-- OAuth callback for flutter_web_auth_2:
+             multido://auth/callback -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true"
+            android:taskAffinity="">
+
+            <intent-filter android:label="flutter_web_auth_2">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
@@ -66,23 +73,6 @@
                     android:scheme="multido"
                     android:host="auth"
                     android:path="/callback" />
-            </intent-filter>
-
-        </activity>
-
-        <!-- OAuth callback for flutter_web_auth_2:
-             obsidiantodo://auth -->
-        <activity
-            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
-            android:exported="true">
-
-            <intent-filter android:label="flutter_web_auth_2">
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="multido" />
             </intent-filter>
 
         </activity>
