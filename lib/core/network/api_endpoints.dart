@@ -8,7 +8,7 @@ class Api {
 
   /// Custom URL scheme the backend redirects to after Google OAuth
   /// (e.g. obsidiantodo://auth?access_token=...&refresh_token=...).
-  static const callbackScheme = 'obsidiantodo';
+  static const callbackScheme = 'multido';
 
   /// Native Android/mobile OAuth callback deep link:
   /// multido://auth/callback?code=...
