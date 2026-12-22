@@ -10,6 +10,7 @@ import 'package:obsidian_todo/features/groups/data/group_repository.dart';
 import 'package:obsidian_todo/features/groups/data/invitation_repository.dart';
 import 'package:obsidian_todo/features/groups/presentation/groups_controller.dart';
 import 'package:obsidian_todo/features/groups/presentation/invitations_inbox_screen.dart';
+import 'package:obsidian_todo/features/groups/presentation/invite_member_dialog.dart';
 
 class _CapturingAdapter implements HttpClientAdapter {
   RequestOptions? lastRequest;
@@ -47,20 +48,23 @@ class _CapturingAdapter implements HttpClientAdapter {
 
 void main() {
   group('In-App Group Invitation Models & Repositories', () {
-    test('GroupInvitationBase serializes email and invited_role', () {
+    test('GroupInvitationBase serializes email and role', () {
       const invite = GroupInvitationBase(email: 'user@example.com');
       expect(invite.toJson(), {
         'email': 'user@example.com',
-        'invited_role': 'member',
+        'role': 'member',
       });
+      expect(invite.toJson().containsKey('invited_role'), isFalse);
+
       const adminInvite = GroupInvitationBase(
         email: 'admin@example.com',
         invitedRole: Role.admin,
       );
       expect(adminInvite.toJson(), {
         'email': 'admin@example.com',
-        'invited_role': 'admin',
+        'role': 'admin',
       });
+      expect(adminInvite.toJson().containsKey('invited_role'), isFalse);
     });
 
     test('GroupInvitationRespond serializes accepted and rejected', () {
@@ -144,8 +148,57 @@ void main() {
       expect(adapter.lastRequest?.path, '/groups/5/invite');
       expect(adapter.lastRequest?.data, {
         'email': 'collab@example.com',
-        'invited_role': 'member',
+        'role': 'member',
       });
+      expect(
+        (adapter.lastRequest?.data as Map).containsKey('invited_role'),
+        isFalse,
+      );
+    });
+
+    test('GroupRepository.invite sends role: admin when invitedRole is Role.admin',
+        () async {
+      final adapter = _CapturingAdapter();
+      adapter.responseToReturn = ResponseBody.fromString(
+        '''{
+          "id": 22,
+          "group_id": 5,
+          "invited_user_id": 12,
+          "invited_by": 6,
+          "role": "admin",
+          "status": "pending",
+          "created_at": "2026-11-16T12:00:00Z",
+          "responded_at": null,
+          "expires_at": "2099-11-23T12:00:00Z"
+        }''',
+        201,
+        headers: {
+          'content-type': ['application/json'],
+        },
+      );
+      final dio = Dio(
+          BaseOptions(baseUrl: 'https://taskflow-api-v1-225t.onrender.com'));
+      dio.httpClientAdapter = adapter;
+
+      final repo = GroupRepository(ApiClient(dio));
+      final res = await repo.invite(
+        5,
+        'admin@example.com',
+        invitedRole: Role.admin,
+      );
+
+      expect(res.id, 22);
+      expect(res.invitedRole, Role.admin);
+      expect(adapter.lastRequest?.method, 'POST');
+      expect(adapter.lastRequest?.path, '/groups/5/invite');
+      expect(adapter.lastRequest?.data, {
+        'email': 'admin@example.com',
+        'role': 'admin',
+      });
+      expect(
+        (adapter.lastRequest?.data as Map).containsKey('invited_role'),
+        isFalse,
+      );
     });
 
     test('GroupRepository.updateMemberRole sends PATCH /groups/{group_id}/members/{user_id}/role',
@@ -259,6 +312,87 @@ void main() {
       expect(find.text('EXPIRED'), findsOneWidget);
     });
   });
+
+  group('InviteMemberDialog Widget Tests', () {
+    testWidgets('defaults to Member and sends Admin role when selected',
+        (tester) async {
+      final adapter = _CapturingAdapter();
+      adapter.responseToReturn = ResponseBody.fromString(
+        '''{
+          "id": 31,
+          "group_id": 5,
+          "invited_user_id": 12,
+          "invited_by": 6,
+          "role": "admin",
+          "status": "pending",
+          "created_at": "2026-11-16T12:00:00Z",
+          "responded_at": null,
+          "expires_at": "2099-11-23T12:00:00Z"
+        }''',
+        201,
+        headers: {
+          'content-type': ['application/json'],
+        },
+      );
+      final dio = Dio(
+          BaseOptions(baseUrl: 'https://taskflow-api-v1-225t.onrender.com'));
+      dio.httpClientAdapter = adapter;
+      final repo = _InviteFlowTestGroupRepository(ApiClient(dio));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            groupRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.build(AppThemeVariant.obsidianApplePrecision),
+            home: const Scaffold(
+              body: InviteMemberDialog(
+                groupId: 5,
+                currentMemberCount: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Default selection is Member
+      expect(find.text('Member'), findsOneWidget);
+
+      // Enter email
+      await tester.enterText(
+        find.byType(TextFormField),
+        'NewAdmin@Example.com ',
+      );
+
+      // Open dropdown and select Admin
+      await tester.tap(find.byType(DropdownButtonFormField<Role>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Admin').last);
+      await tester.pumpAndSettle();
+
+      // Submit
+      await tester.tap(find.text('SEND INVITATION'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1600));
+
+      expect(adapter.lastRequest?.method, 'POST');
+      expect(adapter.lastRequest?.path, '/groups/5/invite');
+      expect(adapter.lastRequest?.data, {
+        'email': 'newadmin@example.com',
+        'role': 'admin',
+      });
+    });
+  });
+}
+
+class _InviteFlowTestGroupRepository extends GroupRepository {
+  _InviteFlowTestGroupRepository(super.api);
+
+  @override
+  Future<List<GroupMemberResponse>> members(int groupId) async => const [];
 }
 
 class _MockInvitationsController extends InvitationsController {

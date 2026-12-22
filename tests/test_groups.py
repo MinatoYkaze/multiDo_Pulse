@@ -241,3 +241,106 @@ def test_legacy_token_invitation_accept(client, make_user, auth_headers):
     assert acc.status_code == 200
     assert len(client.get(f"/groups/{gid}/members", headers=hb).json()) == 2
 
+
+def test_invitation_role_assignment_and_permissions(client, db_session, make_user, auth_headers):
+    owner = make_user("Owner", "owner_role@example.com")
+    admin_user = make_user("AdminUser", "admin_role@example.com")
+    member_user = make_user("MemberUser", "member_role@example.com")
+    default_user = make_user("DefaultUser", "default_role@example.com")
+    other_user = make_user("OtherUser", "other_role@example.com")
+
+    ho = auth_headers(owner)
+    ha = auth_headers(admin_user)
+    hm = auth_headers(member_user)
+    hd = auth_headers(default_user)
+
+    gid = client.post("/groups/", json={"name": "RoleTest", "description": "Roles"}, headers=ho).json()["id"]
+
+    # 1. Owner cannot invite another Owner through invitations
+    owner_inv = client.post(
+        f"/groups/{gid}/invite",
+        json={"email": other_user.email, "role": "owner"},
+        headers=ho,
+    )
+    assert owner_inv.status_code == 400
+
+    # 2. Owner invites a user as Admin -> persisted and accepted as Admin
+    admin_inv = client.post(
+        f"/groups/{gid}/invite",
+        json={"email": admin_user.email, "role": "admin"},
+        headers=ho,
+    )
+    assert admin_inv.status_code == 201
+    assert admin_inv.json()["role"] == "admin"
+
+    admin_acc = client.patch(
+        f"/groups/invitations/{admin_inv.json()['id']}/respond",
+        json={"status": "accepted"},
+        headers=ha,
+    )
+    assert admin_acc.status_code == 200
+    assert admin_acc.json()["role"] == "admin"
+
+    # 3. Admin cannot invite users
+    assert (
+        client.post(
+            f"/groups/{gid}/invite",
+            json={"email": other_user.email, "role": "member"},
+            headers=ha,
+        ).status_code
+        == 403
+    )
+
+    # 4. Owner invites a user as Member -> persisted and accepted as Member
+    member_inv = client.post(
+        f"/groups/{gid}/invite",
+        json={"email": member_user.email, "role": "member"},
+        headers=ho,
+    )
+    assert member_inv.status_code == 201
+    assert member_inv.json()["role"] == "member"
+
+    member_acc = client.patch(
+        f"/groups/invitations/{member_inv.json()['id']}/respond",
+        json={"status": "accepted"},
+        headers=hm,
+    )
+    assert member_acc.status_code == 200
+    assert member_acc.json()["role"] == "member"
+
+    # 5. Member cannot invite users
+    assert (
+        client.post(
+            f"/groups/{gid}/invite",
+            json={"email": other_user.email, "role": "member"},
+            headers=hm,
+        ).status_code
+        == 403
+    )
+
+    # Verify final group membership roles
+    members = {m["user_id"]: m["role"] for m in client.get(f"/groups/{gid}/members", headers=ho).json()}
+    assert members[owner.id] == "owner"
+    assert members[admin_user.id] == "admin"
+    assert members[member_user.id] == "member"
+
+    # 6. Missing role defaults to Member (test in a second group due to 3-member cap)
+    gid2 = client.post("/groups/", json={"name": "RoleDefault", "description": "Default"}, headers=ho).json()["id"]
+    default_inv = client.post(
+        f"/groups/{gid2}/invite",
+        json={"email": default_user.email},
+        headers=ho,
+    )
+    assert default_inv.status_code == 201
+    assert default_inv.json()["role"] == "member"
+
+    default_acc = client.patch(
+        f"/groups/invitations/{default_inv.json()['id']}/respond",
+        json={"status": "accepted"},
+        headers=hd,
+    )
+    assert default_acc.status_code == 200
+    members2 = {m["user_id"]: m["role"] for m in client.get(f"/groups/{gid2}/members", headers=ho).json()}
+    assert members2[default_user.id] == "member"
+
+

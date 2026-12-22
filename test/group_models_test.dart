@@ -83,12 +83,13 @@ void main() {
   });
 
   group('Group Invitation Base & Member Role Update', () {
-    test('GroupInvitationBase serializes email and invited_role matching FastAPI schema', () {
+    test('GroupInvitationBase serializes email and role matching FastAPI schema', () {
       const invDefault = GroupInvitationBase(email: 'collab@team.io');
       expect(invDefault.toJson(), {
         'email': 'collab@team.io',
-        'invited_role': 'member',
+        'role': 'member',
       });
+      expect(invDefault.toJson().containsKey('invited_role'), isFalse);
 
       const invAdmin = GroupInvitationBase(
         email: 'admin@team.io',
@@ -96,8 +97,9 @@ void main() {
       );
       expect(invAdmin.toJson(), {
         'email': 'admin@team.io',
-        'invited_role': 'admin',
+        'role': 'admin',
       });
+      expect(invAdmin.toJson().containsKey('invited_role'), isFalse);
     });
 
     test('GroupMemberRoleUpdate serializes role', () {
