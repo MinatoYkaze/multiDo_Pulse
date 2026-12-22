@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/enums.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_palette.dart';
 import 'groups_controller.dart';
@@ -38,6 +39,7 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
   bool _loading = false;
   String? _error;
   String? _success;
+  Role _selectedRole = Role.member;
 
   @override
   void dispose() {
@@ -58,7 +60,10 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
     try {
       await ref
           .read(groupMembersControllerProvider(widget.groupId).notifier)
-          .invite(cleanEmail);
+          .invite(
+            cleanEmail,
+            invitedRole: _selectedRole,
+          );
 
       if (mounted) {
         setState(() {
@@ -148,9 +153,13 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
                         color: p.accent, size: 22),
                   ),
                   const SizedBox(width: 12),
-                  Text('Invite Collaborator',
-                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  const Spacer(),
+                  Expanded(
+                    child: Text(
+                      'Invite Collaborator',
+                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   IconButton(
                     icon: Icon(Icons.close, color: p.textMuted, size: 20),
                     onPressed: () => Navigator.of(context).pop(),
@@ -263,6 +272,34 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
                   }
                   return null;
                 },
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<Role>(
+                initialValue: _selectedRole,
+                decoration: InputDecoration(
+                  labelText: 'Invite as',
+                  border: const OutlineInputBorder(),
+                  labelStyle: t.bodyMedium,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: Role.member,
+                    child: Text('Member'),
+                  ),
+                  DropdownMenuItem(
+                    value: Role.admin,
+                    child: Text('Admin'),
+                  ),
+                ],
+                onChanged: (isFull || _loading)
+                    ? null
+                    : (role) {
+                        if (role != null) {
+                          setState(() {
+                            _selectedRole = role;
+                          });
+                        }
+                      },
               ),
               const SizedBox(height: 24),
               Row(
