@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +37,7 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
   // drives ring glow + pointer pulse
   late final AnimationController _pulse = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 2000));
+  bool _tuning = false;
 
   @override
   void dispose() {
@@ -100,53 +102,64 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
             child: ListView(
               padding: EdgeInsets.fromLTRB(16, 4, 16, navPad + 96),
               children: [
-                // ── active directive ──
+                // ── current task (same rules as TaskRow: solid fill + importance tail gradient) ──
                 GestureDetector(
                   onTap: _pickTask,
                   child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: AppDecor.card(p, glowing: f.running && isWork),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Icon(Icons.bolt_rounded, size: 14, color: p.accent),
-                        const SizedBox(width: 4),
-                        Text('ACTIVE DIRECTIVE',
-                            style: t.labelSmall?.copyWith(
-                                color: p.accent, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                              color: p.surface3,
-                              borderRadius: BorderRadius.circular(p.pillRadius.clamp(4, 999))),
-                          child: Text('Deep Work ${prefs.workMinutes}m', style: t.labelSmall),
-                        ),
-                      ]),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(
-                          child: Text(task?.title ?? 'Free focus · tap to pick a task',
-                              maxLines: 2,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: task == null ? p.surface1 : null,
+                      gradient: task == null
+                          ? null
+                          : LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color.lerp(p.accent, Colors.white, p.isDark ? 0.24 : 0.28)!,
+                                p.accent,
+                                Color.lerp(p.accent, task.priority.color(context), 0.38)!,
+                              ],
+                            ),
+                      borderRadius: BorderRadius.circular(p.cardRadius),
+                      border: Border.all(
+                        color: task == null ? p.border : p.accent,
+                      ),
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Current task',
+                              style: t.labelSmall?.copyWith(
+                                color: task == null
+                                    ? p.textMuted
+                                    : p.onAccent.withValues(alpha: 0.75),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              task?.title ?? 'Free focus · tap to pick a task',
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: t.titleMedium?.copyWith(
-                                  color: task == null ? p.textMuted : p.textPrimary)),
+                                color: task == null ? p.textMuted : p.onAccent,
+                              ),
+                            ),
+                          ],
                         ),
-                        Icon(Icons.unfold_more_rounded, color: p.textMuted, size: 20),
-                      ]),
-                      if (task != null) ...[
-                        const SizedBox(height: 6),
-                        Row(children: [
-                          Icon(Icons.folder_outlined, size: 14, color: p.textMuted),
-                          const SizedBox(width: 4),
-                          Text('Personal', style: t.bodySmall),
-                          const SizedBox(width: 6),
-                          Text('•', style: t.bodySmall),
-                          const SizedBox(width: 6),
-                          Text('${task.priority.name.toUpperCase()} PRIORITY',
-                              style: t.labelSmall?.copyWith(
-                                  color: task.priority.color(context), fontWeight: FontWeight.w700)),
-                        ]),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.unfold_more_rounded,
+                        color: task == null
+                            ? p.textMuted
+                            : p.onAccent.withValues(alpha: 0.8),
+                        size: 20,
+                      ),
                     ]),
                   ),
                 ),
@@ -180,12 +193,45 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
                 ]),
                 const SizedBox(height: 12),
 
-                // ── ring + time ──
+                // ── ring + time (drag to tune) ──
                 Center(
-                  child: SizedBox(
-                    width: 272,
-                    height: 272,
-                    child: AnimatedBuilder(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanStart: f.running
+                        ? null
+                        : (_) => setState(() => _tuning = true),
+                    onPanEnd: f.running
+                        ? null
+                        : (_) => setState(() => _tuning = false),
+                    onPanCancel: f.running
+                        ? null
+                        : () => setState(() => _tuning = false),
+                    onPanUpdate: !f.pristine
+                        ? null
+                        : (details) {
+                            const size = 316.0;
+                            final dx = details.localPosition.dx - size / 2;
+                            final dy = details.localPosition.dy - size / 2;
+                            final angle = (math.atan2(dy, dx) + math.pi / 2 + 2 * math.pi) % (2 * math.pi);
+                            final mins = ((angle / (2 * math.pi)) * 60).round().clamp(1, 60);
+                            ctl.setMinutes(mins);
+                          },
+                    onTapDown: !f.pristine
+                        ? null
+                        : (details) {
+                            const size = 316.0;
+                            final dx = details.localPosition.dx - size / 2;
+                            final dy = details.localPosition.dy - size / 2;
+                            final dist = math.sqrt(dx * dx + dy * dy);
+                            if (dist < 60) return; // ignore center text taps
+                            final angle = (math.atan2(dy, dx) + math.pi / 2 + 2 * math.pi) % (2 * math.pi);
+                            final mins = ((angle / (2 * math.pi)) * 60).round().clamp(1, 60);
+                            ctl.setMinutes(mins);
+                          },
+                    child: SizedBox(
+                      width: 316,
+                      height: 316,
+                      child: AnimatedBuilder(
                       animation: _pulse,
                       builder: (_, __) => CustomPaint(
                         painter: FocusRingPainter(
@@ -196,6 +242,9 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
                               ? const Color(0x0FFFFFFF)
                               : const Color(0x1A000000),
                           active: f.running,
+                          dialMinutes: f.totalSeconds / 60.0,
+                          isTuning: _tuning,
+                          isDark: p.isDark,
                         ),
                         child: Center(
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -204,7 +253,9 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
                                     color: p.textMuted, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 4),
                             AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
+                              duration: _tuning
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 180),
                               transitionBuilder: (c, a) => FadeTransition(
                                 opacity: a,
                                 child: ScaleTransition(
@@ -240,6 +291,7 @@ class _FocusScreenState extends ConsumerState<FocusScreen>
                           ]),
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ),
@@ -366,18 +418,17 @@ class _StepButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 58,
-        height: 58,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(
           color: p.surface2,
-          shape: p.usesGlass ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: p.usesGlass ? null : BorderRadius.circular(4),
+          shape: BoxShape.circle,
           border: Border.all(color: p.border),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 16, color: p.textMuted),
+          Icon(icon, size: 14, color: p.textMuted),
           Text(label.replaceAll(RegExp(r'[+-]'), ''),
-              style: t.labelSmall?.copyWith(fontWeight: FontWeight.w700)),
+              style: t.labelSmall?.copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
         ]),
       ),
     );
