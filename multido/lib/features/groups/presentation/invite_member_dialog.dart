@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
@@ -29,15 +30,20 @@ class InviteMemberDialog extends ConsumerStatefulWidget {
   }
 
   @override
-  ConsumerState<InviteMemberDialog> createState() => _InviteMemberDialogState();
+  ConsumerState<InviteMemberDialog> createState() =>
+      _InviteMemberDialogState();
 }
 
-class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
+class _InviteMemberDialogState
+    extends ConsumerState<InviteMemberDialog> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+
   bool _loading = false;
   String? _error;
   String? _success;
+
+  Role _selectedRole = Role.member;
 
   @override
   void dispose() {
@@ -46,19 +52,27 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
   }
 
   Future<void> _submit() async {
-    if (_loading) return; // Prevent duplicate submissions
+    if (_loading) return;
     if (!_formKey.currentState!.validate()) return;
+
     setState(() {
       _loading = true;
       _error = null;
       _success = null;
     });
 
-    final cleanEmail = _emailController.text.trim().toLowerCase();
+    final cleanEmail =
+        _emailController.text.trim().toLowerCase();
+
     try {
       await ref
-          .read(groupMembersControllerProvider(widget.groupId).notifier)
-          .invite(cleanEmail);
+          .read(
+            groupMembersControllerProvider(widget.groupId).notifier,
+          )
+          .invite(
+            cleanEmail,
+            invitedRole: _selectedRole,
+          );
 
       if (mounted) {
         setState(() {
@@ -66,14 +80,21 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
           _success =
               'Invitation sent to $cleanEmail! They can accept it from their in-app Invitations inbox.';
         });
-        await Future.delayed(const Duration(milliseconds: 1500));
-        if (mounted) Navigator.of(context).pop(true);
+
+        await Future.delayed(
+          const Duration(milliseconds: 1500),
+        );
+
+        if (mounted) {
+          Navigator.of(context).pop(true);
+        }
       }
     } catch (e) {
       if (mounted) {
         final apiErr = ApiException.from(e);
         String message = apiErr.message;
         final rawLower = message.toLowerCase();
+
         if (apiErr.isConnectionTimeout) {
           message =
               'Connection timed out. The server took too long to connect (it may be waking up). Please retry in a few moments.';
@@ -81,7 +102,8 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
           message =
               'The server took too long to respond. Please check your project members list before retrying.';
         } else if (apiErr.isUnauthorized) {
-          message = 'Your session has expired. Please sign in again.';
+          message =
+              'Your session has expired. Please sign in again.';
         } else if (apiErr.isForbidden) {
           message = message.isNotEmpty
               ? message
@@ -93,20 +115,25 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
           message =
               'No registered account found with this email. Collaborators must create an account before being invited.';
         } else if (rawLower.contains('cannot invite yourself')) {
-          message = 'You cannot invite yourself to your own project.';
+          message =
+              'You cannot invite yourself to your own project.';
         } else if (rawLower.contains('already sent') ||
             rawLower.contains('already invited') ||
             rawLower.contains('pending invitation')) {
-          message = 'A pending invitation already exists for this user.';
+          message =
+              'A pending invitation already exists for this user.';
         } else if (rawLower.contains('already exists in the group') ||
             rawLower.contains('already a member')) {
-          message = 'This user is already a member of this project.';
+          message =
+              'This user is already a member of this project.';
         } else if (rawLower.contains('only group of 3') ||
             rawLower.contains('limit of 3') ||
             rawLower.contains('capacity') ||
             rawLower.contains('full')) {
-          message = 'This project has reached the maximum limit of 3 members.';
+          message =
+              'This project has reached the maximum limit of 3 members.';
         }
+
         setState(() {
           _loading = false;
           _error = message;
@@ -144,37 +171,61 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
                       color: p.accent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(Icons.person_add_alt_1_outlined,
-                        color: p.accent, size: 22),
+                    child: Icon(
+                      Icons.person_add_alt_1_outlined,
+                      color: p.accent,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  Text('Invite Collaborator',
-                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Invite Collaborator',
+                    style: t.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const Spacer(),
                   IconButton(
-                    icon: Icon(Icons.close, color: p.textMuted, size: 20),
-                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.close,
+                      color: p.textMuted,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        Navigator.of(context).pop(),
                   ),
                 ],
               ),
+
               const SizedBox(height: 16),
+
               // Member count indicator
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: isFull
                       ? p.warningBg
                       : p.surface3.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                      color: isFull ? p.warningBorder : p.border),
+                    color: isFull
+                        ? p.warningBorder
+                        : p.border,
+                  ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      isFull ? Icons.warning_amber_rounded : Icons.info_outline,
+                      isFull
+                          ? Icons.warning_amber_rounded
+                          : Icons.info_outline,
                       size: 16,
-                      color: isFull ? p.warning : p.textMuted,
+                      color: isFull
+                          ? p.warning
+                          : p.textMuted,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -183,37 +234,52 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
                             ? 'Maximum limit of 3 members reached.'
                             : 'Project capacity: ${widget.currentMemberCount} / 3 members',
                         style: t.bodySmall?.copyWith(
-                          color: isFull ? p.warning : p.textMuted,
+                          color: isFull
+                              ? p.warning
+                              : p.textMuted,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
+
               const SizedBox(height: 16),
+
+              // Error message
               if (_error != null) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     color: p.warningBg,
-                    border: Border.all(color: p.warningBorder),
+                    border: Border.all(
+                      color: p.warningBorder,
+                    ),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.error_outline, color: p.warning, size: 18),
+                      Icon(
+                        Icons.error_outline,
+                        color: p.warning,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _error!,
-                          style: t.bodySmall?.copyWith(color: p.warning),
+                          style: t.bodySmall?.copyWith(
+                            color: p.warning,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ],
+
+              // Success message
               if (_success != null) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -225,21 +291,36 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.check_circle_outline, color: p.accent, size: 18),
+                      Icon(
+                        Icons.check_circle_outline,
+                        color: p.accent,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _success!,
-                          style: t.bodySmall?.copyWith(color: p.accent),
+                          style: t.bodySmall?.copyWith(
+                            color: p.accent,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ],
-              Text('INVITEE EMAIL',
-                  style: t.labelSmall?.copyWith(color: p.textMuted)),
+
+              // Email label
+              Text(
+                'INVITEE EMAIL',
+                style: t.labelSmall?.copyWith(
+                  color: p.textMuted,
+                ),
+              ),
+
               const SizedBox(height: 6),
+
+              // Email input
               TextFormField(
                 controller: _emailController,
                 enabled: !isFull && !_loading,
@@ -252,34 +333,77 @@ class _InviteMemberDialogState extends ConsumerState<InviteMemberDialog> {
                   hintText: 'user@example.com',
                   helperText:
                       'Note: The user must already have a registered account.',
-                  helperStyle: t.bodySmall?.copyWith(color: p.textMuted),
+                  helperStyle: t.bodySmall?.copyWith(
+                    color: p.textMuted,
+                  ),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
                     return 'Please enter an email';
                   }
+
                   if (!val.contains('@') || !val.contains('.')) {
                     return 'Please enter a valid email';
                   }
+
                   return null;
                 },
               ),
+
+              const SizedBox(height: 16),
+
+              // Role selector
+              DropdownButtonFormField<Role>(
+                value: _selectedRole,
+                decoration: InputDecoration(
+                  labelText: 'Invite as',
+                  border: const OutlineInputBorder(),
+                  labelStyle: t.bodyMedium,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: Role.member,
+                    child: Text('Member'),
+                  ),
+                  DropdownMenuItem(
+                    value: Role.admin,
+                    child: Text('Admin'),
+                  ),
+                ],
+                onChanged: isFull || _loading
+                    ? null
+                    : (role) {
+                        if (role != null) {
+                          setState(() {
+                            _selectedRole = role;
+                          });
+                        }
+                      },
+              ),
+
               const SizedBox(height: 24),
+
+              // Action buttons
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: _loading ? null : () => Navigator.of(context).pop(),
+                    onPressed: _loading
+                        ? null
+                        : () => Navigator.of(context).pop(),
                     child: const Text('CANCEL'),
                   ),
                   const SizedBox(width: 12),
                   FilledButton(
-                    onPressed: (isFull || _loading) ? null : _submit,
+                    onPressed:
+                        (isFull || _loading) ? null : _submit,
                     child: _loading
                         ? const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
                           )
                         : const Text('SEND INVITATION'),
                   ),

@@ -148,7 +148,7 @@ class GroupInvitationBase {
       );
   Map<String, dynamic> toJson() => {
         'email': email,
-        'invited_role': invitedRole.toJson(),
+        'role': invitedRole.toJson(),
       };
 }
 

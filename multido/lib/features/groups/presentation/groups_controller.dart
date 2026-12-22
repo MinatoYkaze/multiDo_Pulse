@@ -117,11 +117,19 @@ class GroupMembersController
     }
   }
 
-  Future<InGroupInvitationResponse> invite(String email) async {
-    final res = await _repo.invite(arg, email);
-    await refresh();
-    return res;
-  }
+  Future<InGroupInvitationResponse> invite(
+  String email, {
+  Role invitedRole = Role.member,
+}) async {
+  final res = await _repo.invite(
+    arg,
+    email,
+    invitedRole: invitedRole,
+  );
+
+  await refresh();
+  return res;
+}
 
   Future<void> removeMember(int userId) async {
     final before = _current;
