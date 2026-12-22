@@ -193,13 +193,12 @@ class _Card extends StatelessWidget {
             gradient: done
                 ? null
                 : LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    stops: const [0.0, 0.72, 1.0],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                     colors: [
+                      Color.lerp(bg, Colors.white, p.isDark ? 0.24 : 0.28)!,
                       bg,
-                      bg,
-                      Color.lerp(bg, priorityColor, 0.78)!,
+                      Color.lerp(bg, priorityColor, 0.38)!,
                     ],
                   ),
             borderRadius: radius,

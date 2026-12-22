@@ -153,9 +153,7 @@ class _AnimatedCheckState extends State<AnimatedCheck>
     final s = widget.size;
     final idle = !p.isDark
         ? Colors.white
-        : (p.usesGlass
-            ? Colors.white.withValues(alpha: 0.3)
-            : p.textMuted);
+        : p.onAccent.withValues(alpha: 0.65);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       width: s,
