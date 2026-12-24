@@ -28,13 +28,27 @@ class TaskDetailController
   @override
   Future<TaskDetailState> build(int arg) async {
     final cachedTask = ref
-        .watch(tasksControllerProvider)
-        .valueOrNull
-        ?.firstWhereOrNull((t) => t.id == arg)
-        ?? ref.read(offlineCacheProvider).getTasks().firstWhereOrNull((t) => t.id == arg);
+            .read(tasksControllerProvider)
+            .valueOrNull
+            ?.firstWhereOrNull((t) => t.id == arg) ??
+        ref
+            .read(offlineCacheProvider)
+            .getTasks()
+            .firstWhereOrNull((t) => t.id == arg);
+
+    // Keep detail state in sync with list-level updates without re-fetching
+    // from the server on every optimistic local mutation.
+    ref.listen<AsyncValue<List<Tasks>>>(tasksControllerProvider, (_, next) {
+      final updated = next.valueOrNull?.firstWhereOrNull((t) => t.id == arg);
+      final cur = state.valueOrNull;
+      if (updated != null && cur != null && updated != cur.task) {
+        state = AsyncData(cur.copyWith(task: updated));
+      }
+    });
 
     if (cachedTask != null) {
-      state = AsyncData(TaskDetailState(task: cachedTask, subtasks: cachedTask.subtasks));
+      state = AsyncData(
+          TaskDetailState(task: cachedTask, subtasks: cachedTask.subtasks));
     }
 
     if (arg < 0) {
@@ -46,7 +60,19 @@ class TaskDetailController
       final r =
           await Future.wait<dynamic>([_repo.get(arg), _repo.subtasks(arg)]);
       final subs = r[1] as List<SubtaskResponse>;
-      final task = (r[0] as Tasks).copyWith(subtasks: subs);
+      final latestInList = ref
+          .read(tasksControllerProvider)
+          .valueOrNull
+          ?.firstWhereOrNull((t) => t.id == arg);
+      final fetched = r[0] as Tasks;
+      final task = (latestInList != null &&
+              cachedTask != null &&
+              latestInList.isCompleted != cachedTask.isCompleted)
+          ? fetched.copyWith(
+              isCompleted: latestInList.isCompleted,
+              subtasks: subs,
+            )
+          : fetched.copyWith(subtasks: subs);
       _list.applyLocal(task);
       return TaskDetailState(task: task, subtasks: subs);
     } catch (_) {

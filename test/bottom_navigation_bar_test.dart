@@ -56,19 +56,30 @@ void main() {
     await tester.pumpWidget(buildShell(screenSize: screenSize));
     await tester.pumpAndSettle();
 
-    // Verify all 4 bottom navigation labels exist
-    expect(find.text('TODAY'), findsOneWidget);
-    expect(find.text('FOCUS'), findsOneWidget);
-    expect(find.text('PROJECTS'), findsOneWidget);
-    expect(find.text('ANALYTICS'), findsOneWidget);
+    // Verify all 4 bottom navigation icons exist in the bar
+    final navRow = find.descendant(
+      of: find.byType(AppShell),
+      matching: find.byType(Row),
+    );
+    final todayIcon = find.descendant(of: navRow, matching: find.byIcon(Icons.task_alt_rounded));
+    final focusIcon = find.descendant(of: navRow, matching: find.byIcon(Icons.timer_outlined));
+    final projectsIcon = find.descendant(of: navRow, matching: find.byIcon(Icons.folder_outlined));
+    final analyticsIcon = find.descendant(of: navRow, matching: find.byIcon(Icons.insights_rounded));
 
-    // Verify positions of icons and labels
-    final todayCenter = tester.getCenter(find.text('TODAY'));
-    final focusCenter = tester.getCenter(find.text('FOCUS'));
-    final projectsCenter = tester.getCenter(find.text('PROJECTS'));
-    final analyticsCenter = tester.getCenter(find.text('ANALYTICS'));
+    expect(todayIcon, findsOneWidget);
+    expect(focusIcon, findsOneWidget);
+    expect(projectsIcon, findsOneWidget);
+    expect(analyticsIcon, findsOneWidget);
+    // Active tab icon also renders in the floating indicator circle
+    expect(find.byIcon(Icons.folder_outlined), findsNWidgets(2));
 
-    // Verify vertical alignment across all labels (all labels on exact same horizontal baseline)
+    // Verify positions of navigation items
+    final todayCenter = tester.getCenter(todayIcon);
+    final focusCenter = tester.getCenter(focusIcon);
+    final projectsCenter = tester.getCenter(projectsIcon);
+    final analyticsCenter = tester.getCenter(analyticsIcon);
+
+    // Verify vertical alignment across all items (all items on exact same horizontal baseline)
     expect(todayCenter.dy, equals(focusCenter.dy));
     expect(focusCenter.dy, equals(projectsCenter.dy));
     expect(projectsCenter.dy, equals(analyticsCenter.dy));
@@ -79,6 +90,10 @@ void main() {
     final d3 = analyticsCenter.dx - projectsCenter.dx;
     expect((d1 - d2).abs(), lessThan(1.0));
     expect((d2 - d3).abs(), lessThan(1.0));
+
+    // Verify floating active circle is aligned over the active Projects tab
+    final activeCircleCenter = tester.getCenter(find.byIcon(Icons.folder_outlined).first);
+    expect((activeCircleCenter.dx - projectsCenter.dx).abs(), lessThan(1.0));
 
     // Verify bottom distance is not crammed against edge (lifted upward by at least 10px)
     expect(screenSize.height - todayCenter.dy, greaterThan(15.0));
@@ -96,7 +111,12 @@ void main() {
     await tester.pumpWidget(buildShell(screenSize: screenSize, padding: insets));
     await tester.pumpAndSettle();
 
-    final projectsCenter = tester.getCenter(find.text('PROJECTS'));
+    final navRow = find.descendant(
+      of: find.byType(AppShell),
+      matching: find.byType(Row),
+    );
+    final projectsIcon = find.descendant(of: navRow, matching: find.byIcon(Icons.folder_outlined));
+    final projectsCenter = tester.getCenter(projectsIcon);
 
     // Distance from bottom of screen should comfortably clear the 34px home indicator
     final distanceFromBottom = screenSize.height - projectsCenter.dy;

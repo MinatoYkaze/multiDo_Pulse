@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/models.dart';
 import '../../../core/network/api_exception.dart';
@@ -19,6 +20,29 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
   List<Tasks> get _current => state.valueOrNull ?? const <Tasks>[];
 
   bool _syncing = false;
+  int _mutationEpoch = 0;
+  final Map<int, int> _taskMutationEpochs = {};
+
+  static bool _isTransientApiError(ApiException e) {
+    final code = e.statusCode;
+    return e.isTimeout ||
+        e.dioType == DioExceptionType.connectionError ||
+        code == 408 ||
+        code == 429 ||
+        code == 502 ||
+        code == 503 ||
+        code == 504;
+  }
+
+  static bool _isOfflineError(Object e) {
+    if (e is TimeoutException) return true;
+    if (e is ApiException) return _isTransientApiError(e);
+    final msg = e.toString().toLowerCase();
+    return msg.contains('socketexception') ||
+        msg.contains('connection') ||
+        msg.contains('network') ||
+        msg.contains('timed out');
+  }
 
   /// Replays pending offline mutations against the backend when network is restored.
   Future<void> syncPending() async {
@@ -97,7 +121,11 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
 
     try {
       await syncPending();
+      final epochBeforeFetch = _mutationEpoch;
       final fresh = _sorted(await _repo.list());
+      if (_mutationEpoch != epochBeforeFetch) {
+        return _sorted(_current);
+      }
       await _cache.saveTasks(fresh);
       return fresh;
     } catch (_) {
@@ -112,7 +140,9 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
   Future<void> refresh({bool silent = false}) async {
     try {
       await syncPending();
+      final epochBeforeFetch = _mutationEpoch;
       final fresh = _sorted(await _repo.list());
+      if (_mutationEpoch != epochBeforeFetch) return;
       state = AsyncData(fresh);
       await _cache.saveTasks(fresh);
     } catch (e, st) {
@@ -137,6 +167,7 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
     );
 
     final next = [localTask, ..._current];
+    _mutationEpoch++;
     state = AsyncData(next);
     await _cache.saveTasks(next);
 
@@ -171,6 +202,7 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
   Future<void> toggle(Tasks t) async {
     final next = t.copyWith(isCompleted: !t.isCompleted);
     applyLocal(next);
+    final toggleEpoch = _taskMutationEpochs[t.id];
 
     if (t.id < 0) {
       // Offline local task: update its pending payload if present
@@ -193,21 +225,27 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
       'data': TasksPost.fromTask(next).toJson(),
     });
 
-    unawaited(() async {
-      try {
-        final saved = await _repo.update(t.id, TasksPost.fromTask(next)).timeout(const Duration(seconds: 4));
-        if (saved != null) {
-          applyLocal(saved.copyWith(subtasks: saved.subtasks.isEmpty ? t.subtasks : saved.subtasks));
-        }
-        await _cache.removePendingAction(actionId);
-      } on ApiException catch (e) {
-        final code = e.statusCode;
-        if (code != null && code >= 400 && code < 500 && code != 408 && code != 429) {
-          await _cache.removePendingAction(actionId);
-          await refresh(silent: true);
-        }
-      } catch (_) {}
-    }());
+    try {
+      final saved = await _repo
+          .update(t.id, TasksPost.fromTask(next))
+          .timeout(const Duration(seconds: 4));
+      await _cache.removePendingAction(actionId);
+      if (saved != null && _taskMutationEpochs[t.id] == toggleEpoch) {
+        applyLocal(saved.copyWith(
+          subtasks: saved.subtasks.isEmpty ? t.subtasks : saved.subtasks,
+        ));
+      }
+    } catch (e) {
+      if (_isOfflineError(e)) {
+        // Offline or network timed out: keep optimistic state and pending action in Hive.
+        return;
+      }
+      await _cache.removePendingAction(actionId);
+      if (_taskMutationEpochs[t.id] == toggleEpoch) {
+        applyLocal(t);
+      }
+      rethrow;
+    }
   }
 
   /// Full edit from the editor sheet; works offline.
@@ -257,6 +295,8 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
   Future<void> remove(int id) async {
     final before = _current;
     final updated = before.where((t) => t.id != id).toList();
+    _mutationEpoch++;
+    _taskMutationEpochs[id] = _mutationEpoch;
     state = AsyncData(updated);
     await _cache.saveTasks(updated);
 
@@ -297,6 +337,8 @@ class TasksController extends AsyncNotifier<List<Tasks>> {
       } catch (_) {}
     }
     final copy = [...list]..[i] = next;
+    _mutationEpoch++;
+    _taskMutationEpochs[next.id] = _mutationEpoch;
     state = AsyncData(copy);
     _cache.saveTasks(copy);
   }
